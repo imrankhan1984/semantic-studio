@@ -357,6 +357,12 @@ class Ontology:
     # and the sum of their revisions. None everywhere else, and for a
     # project of one file the list is empty and nothing changes.
     siblings: Optional[Callable[[], tuple]] = field(default=None, repr=False, compare=False)
+    # A project document's pinned dependencies (projects-anywhere 5.8, D-136),
+    # supplied by editing.py on open: () -> {normalised IRI: dependencies.PinView}.
+    # imports.py's _find reads it before the library, so an owl:imports of a
+    # pinned vocabulary resolves to the project's own `.pins/` copy and never
+    # the source's newer bytes. None everywhere else.
+    pins: Optional[Callable[[], dict]] = field(default=None, repr=False, compare=False)
     # The file with the project's other files (and their imports, by the
     # switch), built by imports.py: one entry per value of the switch, keyed
     # on the revision and the siblings' key (5.3 item 7).

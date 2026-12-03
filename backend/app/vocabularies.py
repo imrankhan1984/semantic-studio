@@ -7,9 +7,12 @@ SUMMARY
     The vocabularies a project document uses, and the one way one is added
     (vocabularies-and-ontologies, D-128): the Edit page's list (5.1), the
     rule that decides between owl:imports and a prefix declaration (5.4),
-    Add a vocabulary's inspect (5.3), the plans AddVocabulary and
-    RemoveVocabulary carry out (5.3, 5.6), and add_lines, the only code in
-    the application that writes owl:imports.
+    Add a vocabulary's inspect (5.3) -- including inspect_project, the
+    reading for *From another project* (projects-anywhere 5.7, D-136),
+    which also reports the owl:versionIRI and the source bytes' SHA-256 for
+    a pin -- the plans AddVocabulary and RemoveVocabulary carry out (5.3,
+    5.6), and add_lines, the only code in the application that writes
+    owl:imports.
 
 BASIC IDEA
     A **known source** is a bundled vocabulary (vocab/manifest.json, whose
@@ -189,6 +192,9 @@ class Source:
     # Other IRIs the same document answers to (a versionIRI, core#).
     aliases: tuple = ()
     imports: tuple = ()
+    # The document's owl:versionIRI, for a pinned dependency (projects-anywhere
+    # 5.7, D-136); None for everything that is not pinned by version.
+    version_iri: Optional[str] = None
     ref: dict = field(default_factory=dict)
     # Where the kept copy is, for the reused index (references.py).
     path: Optional[Path] = None
@@ -651,6 +657,17 @@ def inspect_file(model: Graph, name: str, data: bytes, fmt: Optional[str], timeo
     return summary(source, read["header"])
 
 
+def inspect_project(model: Graph, pid: str, doc: str) -> dict:
+    """Add a vocabulary's reading for *From another project* (projects-anywhere
+    5.7 item 2, D-136): the source file of another project, as saved on disk,
+    read for its summary plus its owl:versionIRI and the SHA-256 of its bytes.
+    Writes nothing. The pin itself is written only on Add (dependencies.py)."""
+    from . import dependencies
+    from .editing import project_store
+
+    return dependencies.inspect(project_store, pid, doc, model)
+
+
 def inspect_url(model: Graph, url: str, timeout: Optional[float], max_bytes: int) -> dict:
     """A web address, through the broker as `ontology:import` (Section 9).
     ApprovalRequired, Offline and HostBlocked are raised before any request
@@ -906,13 +923,18 @@ def add_lines(header: URIRef, iri: str, prefix: str, namespace: str, how: str) -
     return lines, {prefix: namespace}
 
 
-def add_plan(graph: Graph, declared: dict, manifest: dict, state: Optional[dict], iri, prefix) -> tuple[Source, str]:
+def add_plan(graph: Graph, declared: dict, manifest: dict, state: Optional[dict], iri, prefix,
+             source: Optional[Source] = None) -> tuple[Source, str]:
     """AddVocabulary's checks (5.3, 5.9), before anything is written: the
     source and the prefix it will be declared under. The server decides
-    imported or reused from the inspected copy; the browser never says."""
+    imported or reused from the inspected copy; the browser never says.
+
+    `source` is supplied for a *From another project* Add (projects-anywhere
+    5.7), where the source is a project file read fresh, not a known source."""
     if not isinstance(iri, str) or not iri.strip():
         raise Refused("Choose a vocabulary to add.")
-    source = source_for(iri.strip())
+    if source is None:
+        source = source_for(iri.strip())
     if source is None or source.how is None:
         raise Refused("Choose the vocabulary in Add a vocabulary… first, so it can be read.")
     if not iri_ok(source.iri) or not all(iri_ok(ns) for ns in source.namespaces):

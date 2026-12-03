@@ -31,11 +31,22 @@ BASIC IDEA
          had resolved by then is saved first, so an approved retry picks up
          where the question was asked rather than starting again.
 
+    Between the library and the bundled vocabularies sits step 1b: a pinned
+    dependency (projects-anywhere 5.7, D-136). If a project pins the imported
+    IRI, the pin's read-only bytes in .pins/ serve it, after the SHA check, and
+    resolution never falls through to the network for it. dependencies.py owns
+    the pin files and the check.
+
     The closure follows imports of imports breadth first, with a visited set so
     a cycle stops, and stops growing at depth 10, 100 documents or 150 MB. What
     fits is kept and the limit is named. A failure -- refused, offline, 404, a
     file that will not parse -- is recorded against that one import and never
     stops the ontology itself from opening.
+
+    export_bytes serves the reuse export (D-137): for an import IRI it returns
+    the bundled or library or cached copy's bytes, the file extension for its
+    format and a slug for its name, or None for a builtin IRI; projects.py
+    composes the export from it and the pins.
 
     The merged view is MergedView, a ReadOnlyGraphAggregate over the file and
     its resolved imports, so it refuses writes by construction. It differs from
@@ -154,6 +165,7 @@ SOURCE_BUNDLED = "bundled"
 SOURCE_MAPPED = "mapped"      # a library ontology the user chose for this IRI
 SOURCE_FILE = "file"          # a file the user chose in the browser
 SOURCE_NETWORK = "network"
+SOURCE_PIN = "pin"            # a pinned dependency on another project (D-136)
 
 
 def normalize_iri(iri: str) -> str:
@@ -344,6 +356,28 @@ def bundled_bytes(entry: dict) -> bytes:
             "checksum, so it was not used."
         )
     return data
+
+
+# A kept copy's or library ontology's extension in the export's `imports/`
+# (projects-anywhere 5.10): Protégé picks a parser by it, so RDF/XML goes out
+# as .rdf and Turtle as .ttl.
+_EXT_BY_FORMAT = {
+    "turtle": "ttl", "ttl": "ttl", "n3": "n3", "nt": "nt", "ntriples": "nt",
+    "xml": "rdf", "application/rdf+xml": "rdf", "pretty-xml": "rdf",
+    "json-ld": "jsonld", "application/ld+json": "jsonld", "trig": "trig",
+}
+
+
+def _format_ext(fmt: Optional[str]) -> str:
+    return _EXT_BY_FORMAT.get((fmt or "").lower(), "ttl")
+
+
+def _slug_of(iri: str) -> str:
+    """A short file name for an import that has no prefix (5.10): the IRI's last
+    path or fragment, letters and digits only."""
+    tail = normalize_iri(iri).rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+    slug = "".join(c if c.isalnum() else "-" for c in tail).strip("-").lower()
+    return slug or "import"
 
 
 def load_bundled(entry: dict) -> Graph:
@@ -548,7 +582,7 @@ class ImportsService:
             rows = [self._initial_row(iri) for iri in declared_imports(ontology.ensure_loaded())]
             limit = None
         else:
-            rows = [self._still_available(dict(row)) for row in state["rows"]]
+            rows = [self._still_available(dict(row), ontology) for row in state["rows"]]
             limit = state.get("limit")
         with self._progress_lock:
             progress = self._progress.get(ontology.id)
@@ -577,14 +611,21 @@ class ImportsService:
             "ref": None,
         }
 
-    def _still_available(self, row: dict) -> dict:
+    def _still_available(self, row: dict, ontology: Optional[Ontology] = None) -> dict:
         """A resolved row whose source has since gone says so, cheaply."""
         ref = row.get("ref")
         if row["status"] != RESOLVED or not ref:
             return row
-        gone = (ref["kind"] == "library" and self.store.get(ref["id"]) is None) or (
-            ref["kind"] == "cache" and not self.cache.exists(ref["key"])
-        )
+        if ref["kind"] == "pin":
+            # A pin whose file is gone or no longer matches its hash (a clone
+            # that skipped `.pins/`, a byte changed): never read (D-136).
+            provider = getattr(ontology, "pins", None) if ontology is not None else None
+            pin = (provider() if provider is not None else {}).get(normalize_iri(ref.get("iri", "")))
+            gone = pin is None or pin.bytes() is None
+        else:
+            gone = (ref["kind"] == "library" and self.store.get(ref["id"]) is None) or (
+                ref["kind"] == "cache" and not self.cache.exists(ref["key"])
+            )
         if gone:
             row.update(
                 status=FAILED,
@@ -783,6 +824,34 @@ class ImportsService:
         """One import through the chain. Returns the found document, a failure,
         or None when only the network could answer and it may not be used."""
         key = normalize_iri(iri)
+
+        # 1b. A pinned dependency of this project (projects-anywhere 5.8, D-136).
+        # Before the library, so a pinned IRI resolves to the project's own
+        # read-only `.pins/` copy and never the source's newer bytes. A pin
+        # one byte changed, or gone, is a failure here, not a fall-through to
+        # the network: pinning never silently takes another version.
+        provider = getattr(ontology, "pins", None)
+        pins = provider() if provider is not None else {}
+        pin = pins.get(key)
+        if pin is not None:
+            data = pin.bytes()
+            graph = pin.graph(parse_timeout) if data is not None else None
+            if graph is not None:
+                return {
+                    "graph": graph,
+                    "source": SOURCE_PIN,
+                    "sourceName": pin.project or iri,
+                    "fetchedAt": None,
+                    "bytes": len(data),
+                    "ref": {"kind": "pin", "sha256": pin.sha256, "iri": iri},
+                }
+            return {
+                "status": FAILED,
+                "failure": (
+                    f"The pinned copy of {pin.project or 'this vocabulary'} is missing. "
+                    "Take the current version to restore it."
+                ),
+            }
 
         # 2. The library, by ontology IRI or versionIRI.
         for other in self.store.list():
@@ -1012,7 +1081,7 @@ class ImportsService:
         for row in (state or {}).get("rows", []):
             if row["status"] != RESOLVED or not row.get("ref"):
                 continue
-            graph = self._graph_for(row["ref"], parse_timeout)
+            graph = self._graph_for(row["ref"], parse_timeout, ontology)
             if graph is not None:
                 docs.append((graph, row.get("sourceName") or row["iri"]))
                 # Each document by itself, for what is counted per source
@@ -1038,8 +1107,14 @@ class ImportsService:
         ontology.merged_cache = {"view": built, "revision": ontology.revision}
         return built
 
-    def _graph_for(self, ref: dict, parse_timeout) -> Optional[Graph]:
+    def _graph_for(self, ref: dict, parse_timeout, ontology: Optional[Ontology] = None) -> Optional[Graph]:
         try:
+            if ref["kind"] == "pin":
+                # The pinned bytes, hash-checked, from this project's `.pins/`
+                # (D-136): never the source's current file.
+                provider = getattr(ontology, "pins", None) if ontology is not None else None
+                pin = (provider() if provider is not None else {}).get(normalize_iri(ref.get("iri", "")))
+                return pin.graph(parse_timeout) if pin is not None else None
             if ref["kind"] == "library":
                 other = self.store.get(ref["id"])
                 return other.ensure_loaded() if other else None
@@ -1055,6 +1130,44 @@ class ImportsService:
                     return self.cache.graph(meta, parse_timeout)
         except (ParseError, ParseTimeout, VocabIntegrityError, OSError, ValueError):
             return None
+        return None
+
+    def export_bytes(self, iri: str) -> Optional[tuple[bytes, str, str]]:
+        """The raw bytes of an import that resolves on this computer without the
+        network (projects-anywhere 5.10, D-137): a bundled vocabulary, a library
+        ontology or a kept copy, in the chain's order. Returns (data, extension,
+        name) for the export's `imports/`, or None when only the network could
+        answer -- the export leaves that one out of the catalog and names it in
+        README.txt. The pinned dependencies are read by the caller from
+        `.pins/`, before this; builtin IRIs (RDF, RDFS, OWL, XSD) need no copy."""
+        key = normalize_iri(iri)
+        if key in {normalize_iri(i) for i in BUILTIN_IRIS}:
+            return None
+        entry = bundled_for(iri)
+        if entry is not None:
+            try:
+                data = bundled_bytes(entry)
+            except (VocabIntegrityError, OSError):
+                return None
+            path = VOCAB_DIR / entry["file"]
+            prefixes = list(entry.get("prefixes") or {})
+            name = prefixes[0] if prefixes else _slug_of(iri)
+            return data, path.suffix.lstrip(".") or "ttl", name
+        for other in self.store.list():
+            if key in {normalize_iri(i) for i in self._library_iris(other)}:
+                try:
+                    return other.data_path.read_bytes(), _format_ext(other.format), _slug_of(iri)
+                except OSError:
+                    return None
+        meta = self.cache.get(iri)
+        if meta is not None:
+            try:
+                data = self.cache._paths(meta["key"])[0].read_bytes()
+            except OSError:
+                return None
+            if _sha256(data) != meta.get("sha256"):
+                return None
+            return data, _format_ext(meta.get("format")), _slug_of(iri)
         return None
 
     def derived(self, ontology: Ontology, name, build: Callable[[Graph], dict]) -> dict:

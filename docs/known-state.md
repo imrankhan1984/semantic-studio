@@ -3699,3 +3699,72 @@ EXPECTED OUTPUT
   out, 2 red; the id from the manifest, both copied-folder tests red;
   Delete's refusal out, AC-9 red; the refused-folder table out, 10 red; the
   link check out, the link test red.
+
+### Pinned dependencies (E-18 PR 2, D-136, D-137)
+
+- **Why a pin, not a live read.** One project can now reuse a vocabulary that
+  lives in another project (*Add a vocabulary… → From another project*). If
+  the dependent project read the source's file live, an edit in the source
+  would silently change the dependent project's model, its reasoning and its
+  checks — with nothing in the dependent project's history to show it. So the
+  reused bytes are *pinned*: `dependencies.pin` writes the source file's exact
+  bytes into `.pins/<sha256>.ttl`, read-only, and records the SHA-256, the
+  source project and file, and the `versionIRI` in the manifest's
+  `dependencies`. Views resolve the dependency from the pin, never from the
+  source, until the person reviews and takes a newer version.
+- **The pin is content-addressed, and re-hashed on every read.** `read_pin`
+  reads `.pins/<sha>.ttl` and hashes it again; a file whose byte was changed
+  (by hand, or a bad disk) no longer matches its name and is refused, so a
+  tampered pin is never parsed. The parsed graph is cached in
+  `dependencies._graphs` by SHA — safe within a process, because the SHA is
+  the verified hash of the exact bytes. `clear_cache` drops it; the tests call
+  it to stand in for a fresh clone, where `.pins/` is on disk but nothing is
+  cached. `verify-security-fix` proved both: a one-byte change is refused, and
+  a view reads the pinned bytes, not the source's newer ones, until Take.
+- **A pin is a manifest change; its import line is an undo step.** Taking or
+  recording a pin writes only the manifest — no revision, no dirty flag, no
+  undo step — the same rule as a layout write or a class-kind change. The
+  `owl:imports` (a vocabulary with rules) or `dcterms:requires` + prefix (a
+  reused term list) that `AddVocabulary` writes *is* an ordinary undo step, and
+  `vocabularies.add_lines` stays its only writer: `cmd_add_vocabulary` records
+  the pin beside the command, it does not write the line itself.
+- **The status is computed on demand, never on open.** `GET /dependencies`
+  reports, per pinned IRI, whether the source is up to date, newer, or not on
+  this computer, by finding the source project on Home (through the same
+  registry PR 1 added, so a chosen-folder project counts) and comparing its
+  current file's hash with the pin's. The change list (`/dependencies/changes`)
+  diffs the pinned graph against the source's current one — Added, Removed
+  (each with its uses in this project, by file, so DC-30's E-17 machinery
+  shows what a take would break), Relabeled, Changed — excluding the
+  `owl:Ontology` headers, which else counted as a changed term. Opening a
+  project computes none of this.
+- **Take replaces the pin, it never rewrites a statement.** `/dependencies/take`
+  checks the source still has the reviewed hash (409 if it moved on again
+  between review and take), writes the new pin bytes, and makes the dependent
+  project's views refetch by bumping the project's `revisionShift` and dropping
+  the merged and file caches — not the ontology revision, because no statement
+  in the dependent project changed. The frontend reads the new whole-project
+  revision and re-reads the rows and the status.
+- **Export carries the closure, and never writes into the project.** The
+  documentation/reuse export (D-137) excludes `.pins/` from its walk and adds
+  one `<prefix>-project.ttl` that imports every ontology/vocabulary file, an
+  OASIS `catalog-v001.xml` mapping each import IRI to its local copy, and an
+  `imports/` folder of the pins and bundled copies, resolving the import
+  closure locally (pins from `.pins`, bundled/library from
+  `imports.export_bytes`). Every IRI written into the catalog goes through
+  `xml.sax.saxutils.quoteattr`; a test exports a vocabulary whose IRI holds `"`
+  and `<` and parses the catalog back. `_export_entry_ontology` is the second
+  `owl:imports` writer `test_projects.py`'s AST scan allows, because it writes
+  a standalone export artifact, not a project document; the scan proves it
+  still catches a planted writer anywhere else.
+- **Prune on save.** When the last `owl:imports`/`dcterms:requires` naming a
+  pinned IRI is removed, `save` drops the `.pins/` file and the manifest
+  record; this is still not a document mutation, so `test_no_direct_mutation.py`
+  holds.
+- **Numbers** (this machine): status of a project with ten ~1 MB pins, under
+  300 ms; the change list between two 10,000-statement versions, under 2 s.
+  Both are `@pytest.mark.perf` with a median of five under `gc.disable()`.
+- **Local CRLF noise.** `catalogue.test.ts` fails on a Windows working tree
+  because the file is committed LF but checked out CRLF, and the header test
+  compares against `\n`; it is unrelated to this build and passes in CI on
+  Linux.

@@ -30,16 +30,19 @@ import AddVocabularyDialog from "./AddVocabularyDialog";
 import { projectStore } from "../state/projectStore";
 import type { BundledVocabulary, VocabularyInspection } from "../types";
 
-const { inspectVocabulary, getNetworkPolicy, listOntologies, openProject, runCommand } = vi.hoisted(() => ({
-  inspectVocabulary: vi.fn(),
-  getNetworkPolicy: vi.fn(),
-  listOntologies: vi.fn(),
-  openProject: vi.fn(),
-  runCommand: vi.fn(),
-}));
+const { inspectVocabulary, getNetworkPolicy, listOntologies, listProjects, openProject, runCommand } = vi.hoisted(
+  () => ({
+    inspectVocabulary: vi.fn(),
+    getNetworkPolicy: vi.fn(),
+    listOntologies: vi.fn(),
+    listProjects: vi.fn(),
+    openProject: vi.fn(),
+    runCommand: vi.fn(),
+  }),
+);
 vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api")>();
-  return { ...actual, inspectVocabulary, getNetworkPolicy, listOntologies, openProject, runCommand };
+  return { ...actual, inspectVocabulary, getNetworkPolicy, listOntologies, listProjects, openProject, runCommand };
 });
 
 const PID = "prj-0123456789ab";
@@ -61,9 +64,11 @@ const PROV: VocabularyInspection = {
 
 beforeEach(async () => {
   projectStore._reset();
-  for (const mock of [inspectVocabulary, getNetworkPolicy, listOntologies, openProject, runCommand]) mock.mockReset();
+  for (const mock of [inspectVocabulary, getNetworkPolicy, listOntologies, listProjects, openProject, runCommand])
+    mock.mockReset();
   getNetworkPolicy.mockResolvedValue({ offline: false, grants: [] });
   listOntologies.mockResolvedValue([]);
+  listProjects.mockResolvedValue([]);
   openProject.mockResolvedValue({
     project: {
       id: PID, name: "Shop", createdAt: "", updatedAt: "", baseIri: "http://example.org/shop#", prefix: "shop",
@@ -108,7 +113,13 @@ describe("AddVocabularyDialog", () => {
   it("moves between its tabs with the arrow keys, Home and End (ARIA tabs)", () => {
     open();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Bundled", "Your library", "File", "Web address"]);
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      "Bundled",
+      "Your library",
+      "From another project",
+      "File",
+      "Web address",
+    ]);
     expect(tabs.filter((t) => t.tabIndex === 0)).toEqual([tabs[0]]);
     tabs[0].focus();
     fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
@@ -241,6 +252,44 @@ describe("AddVocabularyDialog", () => {
     over.remove();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists other projects' ontology files on the From another project tab, reads one, and marks one already added (AC-17)", async () => {
+    listProjects.mockResolvedValue([
+      // This project is excluded; the shapes file never offered.
+      { id: PID, name: "Shop", baseIri: "http://example.org/shop#", documents: [{ file: "model.ttl", role: "model" }] },
+      {
+        id: "prj-ffffffffffff",
+        name: "Motors",
+        baseIri: "http://example.org/motors#",
+        documents: [
+          { file: "model.ttl", role: "model", id: "model" },
+          { file: "parts.ttl", role: "ontology", id: "f0a1b2c3" },
+          { file: "shapes.ttl", role: "shapes", id: "shapes" },
+        ],
+      },
+    ]);
+    inspectVocabulary.mockResolvedValue({ ...PROV, title: "Motors model", iri: "http://example.org/motors" });
+    // parts.ttl is already in this model, so its row is marked and disabled.
+    open({ initialTab: "project", addedIris: ["http://example.org/motors#parts"] });
+
+    expect(await screen.findByText("Motors")).toBeTruthy();
+    // This project and the shapes file are left out (5.7 item 1).
+    expect(screen.queryByText("Shop")).toBeNull();
+    expect(screen.queryByText("shapes.ttl")).toBeNull();
+
+    const model = screen.getByRole("button", { name: /model\.ttl/ });
+    expect(model.getAttribute("aria-disabled")).toBe("false");
+    const parts = screen.getByRole("button", { name: /parts\.ttl/ });
+    expect(parts.getAttribute("aria-disabled")).toBe("true");
+    expect(parts.closest("li")!.textContent).toContain("Added");
+
+    fireEvent.click(model);
+    expect(inspectVocabulary).toHaveBeenCalledWith(
+      PID,
+      { project: { pid: "prj-ffffffffffff", doc: "model" } },
+      expect.any(AbortSignal),
+    );
   });
 
   it("in a read-only document shows Add, aria-disabled, with the reason", async () => {

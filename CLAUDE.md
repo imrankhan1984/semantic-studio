@@ -198,7 +198,16 @@ backend/app/
                      path rules of 8.3, New file, Move, Remove, folders;
                      projects anywhere (D-134): the registry
                      project-locations.json, Open project folder, Locate,
-                     Remove from Home, the foreign manifest's check
+                     Remove from Home, the foreign manifest's check; export
+                     adds the import entry, catalog-v001.xml and imports/
+                     (D-137), reading pins and bundled copies
+  dependencies.py    Pinned vocabulary dependencies (D-136): a pin is the
+                     SHA-256 of another project's saved file, kept read-only
+                     in .pins/; the manifest's record, the status computed
+                     when the list asks (up to date, newer, not on this
+                     computer), the change list before an update, the take
+                     (409 if the source moved on), the content-addressed
+                     pin-graph cache and prune
   folders.py         The folder browser's listing and the one judge of a
                      folder path from the page (D-135): network and device
                      paths refused before any filesystem call, the
@@ -609,6 +618,15 @@ leaves one behind.
 - A `project.json` the app did not write is read capped at 1 MB and held to `check_manifest` before the registry entry is written, and again at each open of a registered project (its document paths left to the index). [Projects anywhere]
 - The app never moves, renames or deletes a folder outside its data folder: Delete of a registered project is 409, Remove from Home takes the entry only; New project's own subfolder is removed file by file only when its registry write fails. [Projects anywhere]
 - The folder browser's listbox stays mounted when a folder is empty: it holds the focus, and Backspace with it. [Projects anywhere]
+
+**Pinned dependencies**
+- A pin is the SHA-256 of another project's saved file, kept read-only in `.pins/<sha256>.ttl`; `read_pin` re-hashes on every read and refuses a file whose byte changed, so views read the pin, never the source's newer bytes, until Take (D-136). [Pinned dependencies]
+- The pin's `.pins/` graphs are cached by SHA in `dependencies._graphs` (content-addressed, so safe within a process); `imports.py` resolves a pinned dependency after the SHA check and never falls to the network for it. [Pinned dependencies]
+- A pin is a manifest change: no revision, no dirty flag, no undo step. `AddVocabulary`'s `owl:imports`/`dcterms:requires` line is an ordinary undo step, and `vocabularies.add_lines` stays its only writer. [Pinned dependencies]
+- The dependency status is computed when the Vocabularies list asks for it (`GET /dependencies`), never on open; the change list and status read the pinned graph against the source's current one, excluding the `owl:Ontology` headers. [Pinned dependencies]
+- A take never rewrites a statement in the dependent project: it replaces the pin bytes, bumps the project's `revisionShift` and drops the merged/file caches (not the revision), and answers 409 if the source no longer has the reviewed hash. [Pinned dependencies]
+- `save` prunes a `.pins/` file once no `owl:imports`/`dcterms:requires` names it; `test_no_direct_mutation.py` still holds, as a pin is not a document mutation. [Pinned dependencies]
+- Export never writes into the project folder; it excludes `.pins/` from the walk and composes the import entry, `catalog-v001.xml` (every IRI through `quoteattr`) and `imports/` from the pins and bundled copies (`imports.export_bytes`), resolving the closure locally (D-137). `projects.py:_export_entry_ontology` is the one other allowed `owl:imports` writer, past `test_projects.py`'s AST scan, because it writes a standalone export artifact, not a project document. [Pinned dependencies]
 
 **Screens and focus**
 - One global `:focus-visible` rule; the start-screen marker is the only exception (D-022). [focus is now visible]

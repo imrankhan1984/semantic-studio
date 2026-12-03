@@ -40,14 +40,16 @@ EXPECTED OUTPUT
 ================================================================================
 */
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, getVocabularies, resolveImports } from "../api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ApiError, getDependencies, getVocabularies, resolveImports } from "../api";
 import { editDocId, projectStore, useProjectSelector } from "../state/projectStore";
-import type { VocabularyChoice, VocabularyList, VocabularyRow as Row } from "../types";
+import type { DependencyRow, VocabularyChoice, VocabularyList, VocabularyRow as Row } from "../types";
 import {
   LIST_FAILED,
   READING_LIST,
   READ_ONLY,
+  canReview,
+  dependencyStatusLine,
   rowActions,
   rowName,
   sourceWord,
@@ -59,7 +61,13 @@ import {
   type VocabularyAction,
 } from "../vocabularies/words";
 import AddVocabularyDialog from "./AddVocabularyDialog";
+import DependencyChangesDialog from "./DependencyChangesDialog";
 import { RowMenu } from "./HierarchyActions";
+
+/** One trailing # or / dropped, so an owl:imports IRI matches a pinned one. */
+function normIri(iri: string): string {
+  return iri.replace(/[#/]+$/, "");
+}
 
 interface Props {
   projectId: string;
@@ -78,6 +86,8 @@ export function VocabulariesSection({ projectId, revision, readOnly = false }: P
   const [focusIri, setFocusIri] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ row: Row; anchor: { top: number; left: number } } | null>(null);
   const [dialog, setDialog] = useState<{ tab: SourceTab; preset: VocabularyChoice | null } | null>(null);
+  const [dependencies, setDependencies] = useState<DependencyRow[]>([]);
+  const [review, setReview] = useState<{ iri: string; name: string } | null>(null);
   const [error, setError] = useState("");
   const [reveal, setReveal] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -101,6 +111,25 @@ export function VocabulariesSection({ projectId, revision, readOnly = false }: P
       cancelled = true;
     };
   }, [projectId, doc, revision, attempt]);
+
+  // The dependency status (projects-anywhere 5.7, D-136) is computed when the
+  // list asks for it, never on open: a separate read, keyed on the project and
+  // the revision, so a taken version (which bumps the shift) reads it again.
+  // A failure here leaves the rows as they are: a pin's status is a nicety.
+  useEffect(() => {
+    let cancelled = false;
+    getDependencies(projectId)
+      .then((next) => !cancelled && setDependencies(next))
+      .catch(() => !cancelled && setDependencies([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, revision, attempt]);
+
+  const depByIri = useMemo(
+    () => new Map(dependencies.map((d) => [normIri(d.iri), d])),
+    [dependencies],
+  );
 
   // The canvas's *Add a term from…* footer asks for the dialog (5.8).
   const asked = useProjectSelector((s) => s.vocabularyDraft);
@@ -227,8 +256,10 @@ export function VocabulariesSection({ projectId, revision, readOnly = false }: P
                 <VocabularyRow
                   key={row.iri}
                   row={row}
+                  dependency={depByIri.get(normIri(row.iri)) ?? null}
                   isFocus={row.iri === focusKey}
                   onFocus={() => setFocusIri(row.iri)}
+                  onReview={(dep) => setReview({ iri: dep.iri, name: dep.source?.name ?? dep.project ?? "" })}
                   onMenu={(element) => {
                     const rect = element.getBoundingClientRect();
                     setMenu({ row, anchor: { top: rect.bottom, left: Math.max(0, rect.right - 240) } });
@@ -279,6 +310,7 @@ export function VocabulariesSection({ projectId, revision, readOnly = false }: P
           initialTab={dialog.tab}
           preset={dialog.preset}
           readOnly={readOnly}
+          addedIris={rows.map((r) => r.iri)}
           onAdded={(iri) => {
             setDialog(null);
             setReveal(iri);
@@ -290,19 +322,37 @@ export function VocabulariesSection({ projectId, revision, readOnly = false }: P
           onClose={() => setDialog(null)}
         />
       )}
+      {review && (
+        <DependencyChangesDialog
+          projectId={projectId}
+          iri={review.iri}
+          name={review.name}
+          onTaken={() => {
+            // A take bumps the project's revisionShift, so the next read sees
+            // the new pin; the attempt bump re-reads the rows and the status.
+            setReview(null);
+            setAttempt((a) => a + 1);
+          }}
+          onClose={() => setReview(null)}
+        />
+      )}
     </section>
   );
 }
 
 interface RowProps {
   row: Row;
+  dependency?: DependencyRow | null;
   isFocus: boolean;
   onFocus: () => void;
+  onReview: (dependency: DependencyRow) => void;
   onMenu: (element: Element) => void;
 }
 
-/** One row, every column in words (AC-2); the row is the tab stop. */
-export default function VocabularyRow({ row, isFocus, onFocus, onMenu }: RowProps) {
+/** One row, every column in words (AC-2); the row is the tab stop.
+ *  A pinned dependency (projects-anywhere 5.7, D-136) adds a status line and,
+ *  when the source is newer, a *Review changes…* button inside the row. */
+export default function VocabularyRow({ row, dependency, isFocus, onFocus, onReview, onMenu }: RowProps) {
   const source = sourceWord(row.source);
   return (
     <div
@@ -321,6 +371,21 @@ export default function VocabularyRow({ row, isFocus, onFocus, onMenu }: RowProp
       <span className="vocabulary-status">{statusWord(row)}</span>
       {source && <span className="vocabulary-source">{source}</span>}
       <span className="vocabulary-uses">{usesWord(row.uses)}</span>
+      {dependency && (
+        <span className={`vocabulary-pin pin-${dependency.status}`}>{dependencyStatusLine(dependency)}</span>
+      )}
+      {dependency && canReview(dependency) && (
+        <button
+          type="button"
+          className="ghost vocabulary-review"
+          onClick={(e) => {
+            e.stopPropagation();
+            onReview(dependency);
+          }}
+        >
+          Review changes…
+        </button>
+      )}
       <button
         type="button"
         className="hierarchy-menu-btn"

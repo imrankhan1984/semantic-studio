@@ -23,7 +23,11 @@ SUMMARY
     8.2, D-134): a create's `location`, Open project folder (POST
     /locations), Locate… (PATCH /{pid}/location) and Remove from Home
     (DELETE /{pid}/location), and Delete refused (409) for a project in a
-    folder the person chose.
+    folder the person chose; and a project's pinned vocabulary dependencies
+    (projects-anywhere 5.7 to 5.9, D-136): GET /{pid}/dependencies (the
+    status list), GET /{pid}/dependencies/changes (the change list before an
+    update) and POST /{pid}/dependencies/take (take the current version, 409
+    if the source moved on, 404 for an id not issued).
 
 BASIC IDEA
     Thin, like the other routers: shape the request, call projects.py or
@@ -81,6 +85,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from .. import reasoning, references, settings, vocabularies
+from ..dependencies import SourceMoved
 from ..editing import (
     AlreadyDefined,
     CommandError,
@@ -627,10 +632,19 @@ INSPECT_JSON_MAX_BYTES = 16 * 1024
 INSPECT_JSON_TOO_LARGE = "A vocabulary to inspect is named in at most 16 KB."
 
 
+class ProjectChoice(BaseModel):
+    """A file of another project on Home (projects-anywhere 5.7): its project
+    and document ids, matched against the manifests, never a path."""
+    pid: str = Field(min_length=1, max_length=64)
+    doc: str = Field(min_length=1, max_length=64)
+
+
 class InspectChoice(BaseModel):
     bundled: Optional[str] = Field(default=None, max_length=64)
     ontologyId: Optional[str] = Field(default=None, max_length=128)
     url: Optional[str] = Field(default=None, max_length=4096)
+    # From another project (5.7): the source file, read fresh from disk.
+    project: Optional[ProjectChoice] = None
 
 
 def _with_added(pid: str, found: dict) -> dict:
@@ -693,6 +707,15 @@ async def inspect_vocabulary(pid: str, request: Request) -> dict:
                 found = vocabularies.inspect_library(model, other)
             elif choice.url:
                 found = vocabularies.inspect_url(model, choice.url, settings.parse_timeout(), settings.fetch_bytes())
+            elif choice.project:
+                # The source file is read fresh from disk, never another
+                # window's unsaved text (5.7 item 2); this project's own file is
+                # refused, as adding it would be.
+                if choice.project.pid == pid:
+                    raise vocabularies.Refused(
+                        "That file is in this project already; every file sees the others' terms."
+                    )
+                found = vocabularies.inspect_project(model, choice.project.pid, choice.project.doc)
             else:
                 raise vocabularies.Refused("Choose a bundled vocabulary, a library ontology or an address.")
             return _with_added(pid, found)
@@ -715,6 +738,76 @@ def _vocabulary_errors(data: Optional[bytes], name: Optional[str]):
         raise HTTPException(
             status_code=422, detail=ontologies._load_failure(exc, body, name or getattr(exc, "name", None))
         ) from exc
+
+
+# --- pinned dependencies on another project (projects-anywhere 5.8, D-136) ----
+
+
+class TakeVersion(BaseModel):
+    """Take this version (5.9 item 3): the IRI of the pinned dependency and the
+    SHA-256 the person reviewed. A take naming a hash the source no longer has
+    is 409 (the source changed again between review and take)."""
+    iri: str = Field(min_length=1, max_length=4096)
+    sha256: str = Field(min_length=64, max_length=64)
+
+
+# The IRI and the take body are a few names; read under one small cap.
+DEPENDENCY_JSON_MAX_BYTES = 16 * 1024
+DEPENDENCY_JSON_TOO_LARGE = "A dependency update is named in at most 16 KB."
+
+
+@router.get("/{pid}/dependencies")
+def project_dependencies(pid: str) -> list[dict]:
+    """Each pinned dependency's status (5.8 item 3), computed now: the source
+    found among Home's projects and its saved bytes hashed. Never on open, so
+    the open path pays nothing for this (Section 10). A sync route, so the
+    hashing runs in the threadpool, off the event loop."""
+    with _errors():
+        return editing_service.dependencies_status(pid)
+
+
+@router.get("/{pid}/dependencies/changes")
+async def project_dependency_changes(pid: str, iri: str = "") -> dict:
+    """Review changes… (5.9): the pinned graph against the source's current
+    one, by subject in the vocabulary's namespaces, at most 200 rows with the
+    true total. A removed term carries its uses in this project, by file. `iri`
+    is optional in the signature so a bad project id is 404 before it (the id
+    is checked first), never a 422 for a missing query."""
+    def run() -> dict:
+        with _errors():
+            try:
+                return editing_service.dependency_changes(pid, iri)
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail="That vocabulary is not pinned.") from exc
+
+    return await run_in_threadpool(run)
+
+
+@router.post("/{pid}/dependencies/take")
+async def take_project_dependency(pid: str, request: Request) -> dict:
+    """Take this version (5.8 item 4, 5.9 item 3): write the new pin, move the
+    imports view's key, and change no statement in the project. 409 if the
+    source no longer has the reviewed hash (SourceMoved) or is gone from Home."""
+    # The project is matched before the body is read (multi-file-projects 8.2):
+    # an id not issued is 404, never a 422 for the body's shape.
+    with _errors():
+        project_store.manifest(pid)
+    payload = await ontologies.read_json_capped(request, DEPENDENCY_JSON_MAX_BYTES, DEPENDENCY_JSON_TOO_LARGE)
+    try:
+        body = TakeVersion.model_validate(payload)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Name the vocabulary and the version you reviewed.") from exc
+
+    def run() -> dict:
+        with _errors():
+            try:
+                return editing_service.dependency_take(pid, body.iri, body.sha256)
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail="That vocabulary is not pinned.") from exc
+            except SourceMoved as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    return await run_in_threadpool(run)
 
 
 class ReadAloudTick(BaseModel):

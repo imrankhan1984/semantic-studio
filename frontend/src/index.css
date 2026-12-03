@@ -7494,6 +7494,19 @@ kbd {
   border-left: 2px dashed var(--text-dim);
 }
 
+/* A pinned dependency's status (projects-anywhere 5.7, D-136): a full-width
+   second line, in words, never a colour on its own; the Review button sits
+   beside it. */
+.vocabulary-pin {
+  flex-basis: 100%;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.vocabulary-review {
+  font-size: var(--fs-xs);
+}
+
 .vocabulary-row .hierarchy-menu-btn {
   margin-left: auto;
 }

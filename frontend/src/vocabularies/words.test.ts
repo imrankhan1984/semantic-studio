@@ -21,18 +21,28 @@ EXPECTED OUTPUT
 */
 
 import { describe, expect, it } from "vitest";
-import type { VocabularyRow } from "../types";
+import type { DependencyChanges, DependencyRow, ProjectSummary, VocabularyRow } from "../types";
 import {
   READ_ONLY,
   addedWords,
+  canReview,
+  canTake,
+  changesTruncation,
+  dependencyStatusLine,
+  fileHeaderIri,
+  projectSources,
   rowActions,
   rowName,
+  sectionHeading,
   sourceWord,
   statusWord,
   tabFor,
+  takeWarning,
+  useLine,
   usesWord,
   validAddress,
   validPrefix,
+  versionLine,
 } from "./words";
 
 function row(over: Partial<VocabularyRow> = {}): VocabularyRow {
@@ -130,5 +140,135 @@ describe("the rest", () => {
     expect(validAddress("https://example.org/v.ttl")).toBe(true);
     expect(validAddress("ftp://example.org/v.ttl")).toBe(false);
     expect(validAddress("not an address")).toBe(false);
+  });
+});
+
+// --- projects-anywhere 5.7-5.9, D-136: the dependency words -----------------
+
+function dep(over: Partial<DependencyRow> = {}): DependencyRow {
+  return {
+    iri: "http://example.org/motors",
+    versionIri: null,
+    status: "upToDate",
+    project: "Motors",
+    file: "model.ttl",
+    source: { pid: "prj-ffffffffffff", name: "Motors", file: "model.ttl" },
+    current: null,
+    ...over,
+  };
+}
+
+describe("projectSources", () => {
+  function project(over: Partial<ProjectSummary> = {}): ProjectSummary {
+    return {
+      id: "prj-aaaaaaaaaaaa",
+      name: "Parts",
+      baseIri: "http://example.org/parts#",
+      documents: [
+        { file: "model.ttl", role: "model", id: "model" },
+        { file: "extra.ttl", role: "ontology", id: "f0a1b2c3" },
+        { file: "shapes.ttl", role: "shapes", id: "shapes" },
+      ],
+      ...over,
+    } as ProjectSummary;
+  }
+
+  it("expands every project but this one to its non-shapes files, by header IRI (5.7 item 1)", () => {
+    const out = projectSources([project(), project({ id: "prj-self", name: "Me" })], "prj-self");
+    expect(out.map((p) => p.name)).toEqual(["Parts"]);
+    expect(out[0].files.map((f) => f.file)).toEqual(["model.ttl", "extra.ttl"]);
+    // model.ttl takes the base with one trailing #/ dropped; another file adds its stem.
+    expect(out[0].files[0].iri).toBe("http://example.org/parts");
+    expect(out[0].files[1].iri).toBe("http://example.org/parts#extra");
+  });
+
+  it("leaves out a missing project and one with only a shapes file", () => {
+    const shapesOnly = project({ id: "prj-bbbbbbbbbbbb", documents: [{ file: "shapes.ttl", role: "shapes", id: "shapes" }] });
+    const missing = { ...project({ id: "prj-cccccccccccc" }), missing: true } as ProjectSummary;
+    expect(projectSources([shapesOnly, missing], "prj-self")).toEqual([]);
+  });
+});
+
+describe("fileHeaderIri", () => {
+  it("drops one trailing #/ for the model, else adds the file stem", () => {
+    expect(fileHeaderIri("http://example.org/a#", "model.ttl", "model")).toBe("http://example.org/a");
+    expect(fileHeaderIri("http://example.org/a/", "model.ttl", "model")).toBe("http://example.org/a");
+    expect(fileHeaderIri("http://example.org/a#", "parts.ttl", "ontology")).toBe("http://example.org/a#parts");
+  });
+});
+
+describe("dependencyStatusLine", () => {
+  it("says each status in words, never a colour, with the version when the pin has one", () => {
+    expect(dependencyStatusLine(dep())).toBe("Pinned, up to date.");
+    expect(dependencyStatusLine(dep({ status: "notOnComputer", source: null }))).toBe(
+      "Pinned. Motors is not on this computer.",
+    );
+    expect(dependencyStatusLine(dep({ status: "newer", current: { sha256: "ab", versionIri: null } }))).toBe(
+      "Pinned. Motors has a newer version.",
+    );
+    expect(dependencyStatusLine(dep({ status: "pinMissing", source: null }))).toBe(
+      "The pinned copy of Motors is missing.",
+    );
+    expect(dependencyStatusLine(dep({ versionIri: "http://example.org/motors/1.0" }))).toContain(
+      "Version http://example.org/motors/1.0.",
+    );
+    expect(
+      dependencyStatusLine(dep({ status: "newer", sameVersion: true, current: { sha256: "ab", versionIri: null } })),
+    ).toContain("(Changed without a new version IRI.)");
+  });
+});
+
+describe("canReview and canTake", () => {
+  it("offers Review only when newer with a current hash", () => {
+    expect(canReview(dep())).toBe(false);
+    expect(canReview(dep({ status: "newer" }))).toBe(false);
+    expect(canReview(dep({ status: "newer", current: { sha256: "ab", versionIri: null } }))).toBe(true);
+  });
+
+  it("offers Take when newer or a missing pin whose source is on this computer", () => {
+    expect(canTake(dep())).toBe(false);
+    expect(canTake(dep({ status: "newer" }))).toBe(true);
+    expect(canTake(dep({ status: "pinMissing" }))).toBe(true);
+    expect(canTake(dep({ status: "pinMissing", source: null }))).toBe(false);
+  });
+});
+
+describe("the change-list words", () => {
+  function changes(over: Partial<DependencyChanges> = {}): DependencyChanges {
+    return {
+      summary: "4 changes.",
+      versionFrom: null,
+      versionTo: null,
+      added: [],
+      removed: [],
+      relabeled: [],
+      changed: [],
+      removedTotal: 0,
+      total: 4,
+      truncated: false,
+      sha256: "old",
+      currentSha256: "new",
+      ...over,
+    };
+  }
+
+  it("heads a section with its count, and a removed term's uses by file", () => {
+    expect(sectionHeading("Added", 4)).toBe("Added (4)");
+    expect(sectionHeading("Changed", 1200)).toBe("Changed (1,200)");
+    expect(useLine({ doc: "x", file: "equipment.ttl", count: 1 })).toBe("Used once in equipment.ttl");
+    expect(useLine({ doc: "x", file: "equipment.ttl", count: 3 })).toBe("Used 3 times in equipment.ttl");
+  });
+
+  it("shows the version line only when both versions are set", () => {
+    expect(versionLine(changes())).toBeNull();
+    expect(versionLine(changes({ versionFrom: "1.0", versionTo: "1.1" }))).toBe("version 1.0 → 1.1");
+  });
+
+  it("warns when a take would leave dangling statements, and truncates at 200", () => {
+    expect(takeWarning(changes())).toBeNull();
+    expect(takeWarning(changes({ removedTotal: 1 }))).toContain("1 statement");
+    expect(takeWarning(changes({ removedTotal: 3 }))).toContain("3 statements");
+    expect(changesTruncation(changes())).toBeNull();
+    expect(changesTruncation(changes({ truncated: true, total: 450 }))).toBe("Showing 200 of 450 changes.");
   });
 });
