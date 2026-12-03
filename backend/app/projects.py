@@ -111,6 +111,18 @@ BASIC IDEA
     the card's line, so listing still opens nothing else. Export and
     duplicate carry data/ and leave the project's own .trash/ behind.
 
+    A project may pin a vocabulary from another project (projects-anywhere
+    5.7, D-136), kept read-only in .pins/ and recorded in the manifest's
+    `dependencies`; dependencies.py owns that. Export leaves .pins/ out of
+    the walk and, in its place, adds the reuse closure (D-137):
+    `_export_additions` writes one <prefix>-project.ttl importing every
+    ontology/vocabulary file (`_export_entry_ontology`, the one other
+    owl:imports writer the AST scan allows, because it is a standalone
+    artifact, not a project document), an OASIS catalog-v001.xml mapping each
+    import IRI to its local copy (`_export_catalog`, every IRI through
+    quoteattr), and an imports/ folder of the pins and bundled copies
+    (`imports.export_bytes`), the closure resolved locally.
+
     A project is an ontology or a taxonomy (D-089), recorded as `kind` in the
     manifest. A template says which; a library copy, and a project made
     before kinds existed, is judged from its content -- concepts and no
@@ -149,6 +161,8 @@ INPUTS / INPUT SOURCES
 EXPECTED OUTPUT
     - Project folders and manifests on disk, and manifest dicts for the API;
       a template's starter shapes.ttl where it has one.
+    - An export zip carrying the reuse closure: <prefix>-project.ttl,
+      catalog-v001.xml and imports/ (D-137), .pins/ excluded.
     - <doc>.layout.json, read, validated and written atomically.
     - Files and folders made, moved and trashed; the folder index's answer
       (entries, folders, found, missing, skipped).
@@ -175,6 +189,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
+from xml.sax.saxutils import quoteattr
 
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS
@@ -233,6 +248,12 @@ TEMPLATE_DIR = Path(__file__).parent / "templates"
 MANIFEST = "project.json"
 DRAFT_DIR = ".draft"
 TRASH_DIR = ".trash"
+# The read-only copies of pinned vocabulary dependencies (projects-anywhere
+# 5.8, D-136), one `.pins/<sha256>.ttl` per version taken. It starts with a
+# dot, so the folder index already skips it (`index`); export puts its bytes
+# under `imports/` instead of raw, and duplicate skips it as it skips `.git`.
+# Must equal dependencies.PINS_DIR.
+PINS_DIR = ".pins"
 # The registry of projects in folders the person chose (projects-anywhere
 # 5.1, D-134), in the data folder. Only this module reads or writes it;
 # test_project_locations.py's scan holds every other module to that.
@@ -475,6 +496,89 @@ def entry_role(entry: dict, kind: Optional[str]) -> str:
 def is_model_role(role: str) -> bool:
     """A file of terms (ontology or vocabulary), as opposed to shapes."""
     return role == "model" or role in MODEL_ROLES
+
+
+# --- export: the links Protégé reads (projects-anywhere 5.10, D-137) ---------
+
+# A resolved import's extension in `imports/` back to an rdflib parse format,
+# for following its own imports locally. Unknown extensions are read as Turtle.
+_EXPORT_PARSE_FORMAT = {
+    "ttl": "turtle", "n3": "n3", "nt": "nt", "ntriples": "nt",
+    "rdf": "xml", "owl": "xml", "xml": "xml", "jsonld": "json-ld", "trig": "trig",
+}
+
+
+def _export_parse_format(ext: str) -> str:
+    return _EXPORT_PARSE_FORMAT.get(ext.lower(), "turtle")
+
+
+def _export_slug(text: str) -> str:
+    """A file-name slug (5.10): letters, digits and hyphens, from a prefix or a
+    project name. Empty becomes "import", so a name is always written."""
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", text or "").strip("-").lower()
+    return slug or "import"
+
+
+def _export_import_name(base: str, ext: str, used: set) -> str:
+    """A unique `imports/` file name: `<slug>.<ext>`, then `-2`, `-3` while a
+    name is taken, so two imports with the same prefix never collide."""
+    stem = _export_slug(base)
+    name = f"{stem}.{ext}"
+    n = 2
+    while name.lower() in used:
+        name = f"{stem}-{n}.{ext}"
+        n += 1
+    used.add(name.lower())
+    return name
+
+
+def _export_entry_ontology(iri: str, imports: list) -> str:
+    """`<prefix>-project.ttl` (5.10 item 1): one owl:Ontology importing every
+    ontology and vocabulary file's header IRI, so opening it in Protégé opens
+    the whole project. The IRIs are the project's own headers, each already
+    held to iri_ok at creation, so none can close the `<>` it sits in."""
+    lines = [
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+        "",
+        f"<{iri}> a owl:Ontology",
+    ]
+    if imports:
+        clause = " ;\n    " + " ,\n    ".join(f"owl:imports <{header}>" for header in imports)
+        lines[-1] += clause
+    lines[-1] += " ."
+    return "\n".join(lines) + "\n"
+
+
+def _export_catalog(project_files: list, catalog_imports: list) -> str:
+    """`catalog-v001.xml` (5.10 item 1): the OASIS XML catalog Protégé reads,
+    one `<uri>` per project file and per file in `imports/`, name the IRI and
+    uri the relative path. Written with quoteattr, so an IRI or a name holding
+    `"`, `<` or `&` is escaped, never concatenated raw (Section 9)."""
+    out = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
+        '<catalog prefer="public" xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">',
+    ]
+    for rel, header in project_files:
+        out.append(f"    <uri name={quoteattr(header)} uri={quoteattr(rel)}/>")
+    for iri, zip_name in catalog_imports:
+        out.append(f"    <uri name={quoteattr(iri)} uri={quoteattr(zip_name)}/>")
+    out.append("</catalog>")
+    return "\n".join(out) + "\n"
+
+
+def _export_readme(network_only: list) -> str:
+    """README.txt (5.10 item 2): the imports left out because only the network
+    could answer them, one line each."""
+    lines = [
+        "Semantic Studio export.",
+        "",
+        "These imports were not included, because only the network could",
+        "answer them. Open the export with a connection, or add them by hand:",
+        "",
+    ]
+    for iri in network_only:
+        lines.append(f"Not included: {iri} (needs the network).")
+    return "\n".join(lines) + "\n"
 
 
 def file_folder(file: str) -> str:
@@ -1834,9 +1938,12 @@ class ProjectStore:
         # would copy whatever it leads to. Nor a chosen folder's .git, which
         # is the person's repository, not the project.
         def ignored(where: str, names: list[str]) -> set[str]:
+            # `.pins/` is skipped too (projects-anywhere 8.1): a duplicate's
+            # pins are taken again from Home, never copied, so the copy never
+            # carries a version the person did not choose for it.
             return {
                 n for n in names
-                if n in (DRAFT_DIR, TRASH_DIR, ".git") or os.path.islink(os.path.join(where, n))
+                if n in (DRAFT_DIR, TRASH_DIR, PINS_DIR, ".git") or os.path.islink(os.path.join(where, n))
                 or _is_junction(Path(where, n))
             }
 
@@ -1891,26 +1998,160 @@ class ProjectStore:
             raise OwnFolder("This project's folder is yours. Remove it from Home instead.")
 
     def export_zip(self, pid: str) -> bytes:
-        """The folder as a zip, without the autosave draft or the snapshots
-        moved to the project's own trash."""
+        """The folder as a zip (projects-anywhere 5.10, D-137), without the
+        autosave draft, the project's own trash or its `.pins/` copies, and with
+        the links Protégé reads added: an entry ontology importing every
+        ontology and vocabulary file, the imported bytes under `imports/`, and
+        an OASIS catalog. The person's files go out byte for byte, and the
+        folder is never written to (5.10 item 3): everything added lives only in
+        the zip."""
         folder = self.folder(pid)
+        manifest = self.manifest(pid)
         buffer = io.BytesIO()
         found: list[Path] = []
         # Walked without following a link: a link in the folder would put
-        # whatever it leads to in the zip (5.7 item 2).
+        # whatever it leads to in the zip (5.7 item 2). `.pins/` is left out of
+        # the raw copy (5.10 item 1): its bytes go under `imports/` instead.
         for where, dirs, names in os.walk(folder, followlinks=False):
             here = Path(where)
             dirs[:] = [
                 d for d in dirs
-                if not (here == folder and d in (DRAFT_DIR, TRASH_DIR, ".git"))
+                if not (here == folder and d in (DRAFT_DIR, TRASH_DIR, PINS_DIR, ".git"))
                 and not os.path.islink(here / d) and not _is_junction(here / d)
             ]
             found += [here / n for n in names if not os.path.islink(here / n)]
+        # The entry ontology, `imports/`, the catalog and README.txt (5.10):
+        # computed from the files on disk, never written back to the folder.
+        added = self._export_additions(pid, manifest, folder)
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
             for path in sorted(found):
                 if path.is_file():
                     zf.write(path, path.relative_to(folder).as_posix())
+            for name, data in added.items():
+                zf.writestr(name, data)
         return buffer.getvalue()
+
+    def _export_additions(self, pid: str, manifest: dict, folder: Path) -> dict:
+        """The files export adds beside the project's own (5.10, D-137), as an
+        ordered {zip path: bytes}: `<prefix>-project.ttl` importing every
+        ontology and vocabulary file, `imports/` with the bytes of everything
+        the project's files import and that resolves on this computer (pinned
+        dependencies from `.pins/`, bundled vocabularies, library ontologies and
+        kept copies), `catalog-v001.xml` mapping each IRI to its file, and
+        `README.txt` naming any import only the network could answer (5.10 item
+        2). Resolves locally only: an export never connects out."""
+        from rdflib import Graph
+
+        from . import dependencies
+        from . import imports as imports_mod
+        from .graph_builder import ontology_iris
+        from .imports import BUILTIN_IRIS, declared_imports, normalize_iri
+
+        base = manifest["baseIri"]
+        prefix = manifest.get("prefix") or "p"
+
+        # The project's ontology and vocabulary files (not shapes): each one's
+        # path in the zip and its own header IRI, and the IRIs it answers to,
+        # which an import pointing back to the project never re-fetches.
+        project_files: list[tuple[str, str]] = []
+        file_graphs: list[Graph] = []
+        own_iris: set[str] = set()
+        for entry in entries(manifest):
+            if not is_model_role(entry["role"]):
+                continue
+            rel = entry["file"]
+            try:
+                path = self.document_path(pid, entry["id"], manifest)
+            except (UnknownProject, UnknownDocument, PathRefused):
+                continue
+            if not path.is_file():
+                continue
+            header = base.rstrip("#/") if entry["role"] == "model" else file_header_iri(base, rel)
+            project_files.append((rel, header))
+            graph = Graph()
+            try:
+                graph.parse(data=path.read_bytes(), format="turtle")
+            except Exception:  # noqa: BLE001 - a file that will not parse adds no imports
+                graph = Graph()
+            file_graphs.append(graph)
+            own_iris.update(normalize_iri(i) for i in ontology_iris(graph))
+            own_iris.add(normalize_iri(header))
+
+        # Every pinned dependency by its IRI (and versionIRI), so a reused one
+        # (dcterms:requires, no owl:imports) is carried too (5.10 item 1).
+        deps: dict[str, dict] = {}
+        for dep in manifest.get("dependencies", []):
+            if isinstance(dep, dict) and isinstance(dep.get("iri"), str):
+                deps[normalize_iri(dep["iri"])] = dep
+                if dep.get("versionIri"):
+                    deps.setdefault(normalize_iri(dep["versionIri"]), dep)
+
+        builtin = {normalize_iri(i) for i in BUILTIN_IRIS}
+        visited = set(own_iris)
+        queue: list[str] = [d["iri"] for d in manifest.get("dependencies", [])
+                            if isinstance(d, dict) and isinstance(d.get("iri"), str)]
+        for graph in file_graphs:
+            queue.extend(declared_imports(graph))
+
+        imports_out: dict[str, bytes] = {}
+        catalog_imports: list[tuple[str, str]] = []
+        network_only: list[str] = []
+        used_names: set[str] = set()
+        while queue:
+            iri = queue.pop(0)
+            key = normalize_iri(iri)
+            if key in visited:
+                continue
+            visited.add(key)
+            data: Optional[bytes] = None
+            ext = "ttl"
+            name: Optional[str] = None
+            dep = deps.get(key)
+            if dep is not None:
+                # A pinned dependency: its own read-only `.pins/` bytes (5.10),
+                # never the source's current file. A pin whose file is gone (a
+                # duplicate, a clone that skipped it) is left out silently -- it
+                # is not an import the network could answer.
+                if dependencies._is_sha(dep.get("sha256")):
+                    data = dependencies.read_pin(folder, dep["sha256"])
+                if data is None:
+                    continue
+                name = dep.get("project") or _export_slug(iri)
+            else:
+                resolved = imports_mod.imports_service.export_bytes(iri)
+                if resolved is not None:
+                    data, ext, name = resolved
+            if data is None:
+                # None for a builtin (Protégé knows RDF, RDFS, OWL, XSD) and for
+                # an import only the network could answer; only the latter is
+                # named in README.txt (5.10 item 2).
+                if key not in builtin:
+                    network_only.append(iri)
+                continue
+            zip_name = _export_import_name(name or _export_slug(iri), ext, used_names)
+            imports_out[f"imports/{zip_name}"] = data
+            catalog_imports.append((iri, f"imports/{zip_name}"))
+            # The closure, followed locally only: a resolved import's own
+            # imports are resolved the same way, never over the network.
+            child = Graph()
+            try:
+                child.parse(data=data, format=_export_parse_format(ext))
+            except Exception:  # noqa: BLE001 - an import that will not parse adds no children
+                continue
+            for alias in ontology_iris(child):
+                visited.add(normalize_iri(alias))
+            queue.extend(declared_imports(child))
+
+        entry_name = f"{_export_slug(prefix) or 'p'}-project.ttl"
+        additions: dict[str, bytes] = {}
+        additions[entry_name] = _export_entry_ontology(
+            base + "project", [header for _, header in project_files]
+        ).encode("utf-8")
+        additions.update(imports_out)
+        additions["catalog-v001.xml"] = _export_catalog(project_files, catalog_imports).encode("utf-8")
+        if network_only:
+            additions["README.txt"] = _export_readme(network_only).encode("utf-8")
+        return additions
 
     # --- saved queries -----------------------------------------------------------
 

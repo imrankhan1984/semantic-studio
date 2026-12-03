@@ -217,6 +217,11 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   getCanvas: () => api.getCanvas("prj-1", "model"),
   getLayout: () => api.getLayout("prj-1", "model"),
   getVocabularies: () => api.getVocabularies("prj-1", "model"),
+  // projects-anywhere 5.7-5.9 (D-136): a project's pinned dependencies, the
+  // change list before an update, and taking the current version.
+  getDependencies: () => api.getDependencies("prj-1"),
+  getDependencyChanges: () => api.getDependencyChanges("prj-1", "http://example.org/v"),
+  takeDependency: () => api.takeDependency("prj-1", "http://example.org/v", "abc123"),
   // Both shapes of inspect (vocabularies-and-ontologies 5.3): JSON and a file.
   inspectVocabulary: () =>
     api
@@ -304,11 +309,12 @@ describe("api client header (S-6)", () => {
     // POSTs, two PATCHes (a file's rename or move, a folder's rename) and
     // two DELETEs (multi-file-projects 8.2); a rename's dry run one POST
     // (links-between-files 5.2); projects anywhere one POST (Open project
-    // folder), a PATCH (Locate…) and a DELETE (Remove from Home).
+    // folder), a PATCH (Locate…) and a DELETE (Remove from Home); a pinned
+    // dependency one POST (Take the current version, projects-anywhere 5.9).
     const expected = [
       ...Array(10).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(39).fill("POST"),
+      ...Array(40).fill("POST"),
       ...Array(8).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);

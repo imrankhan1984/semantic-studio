@@ -1331,10 +1331,74 @@ export interface VocabularyInspection {
   source: VocabularySource;
   sentence: string;
   alreadyAdded: boolean;
+  // From another project (projects-anywhere 5.7, D-136): the source file's
+  // owl:versionIRI and the SHA-256 of its saved bytes, and which project file
+  // it is, so Add writes the pin. Absent for every other source.
+  versionIri?: string | null;
+  sha256?: string;
+  project?: { pid: string; doc: string };
 }
 
-// Where inspect reads from: a bundled id, a library ontology, an address, a file.
-export type VocabularyChoice = { bundled: string } | { ontologyId: string } | { url: string } | { file: File };
+// Where inspect reads from: a bundled id, a library ontology, an address, a
+// file, or another project's file (projects-anywhere 5.7, D-136).
+export type VocabularyChoice =
+  | { bundled: string }
+  | { ontologyId: string }
+  | { url: string }
+  | { file: File }
+  | { project: { pid: string; doc: string } };
+
+// A pinned dependency's status (projects-anywhere 5.8 item 3, D-136): words,
+// never a colour. upToDate / newer / notOnComputer / pinMissing.
+export type PinStatus = "upToDate" | "newer" | "notOnComputer" | "pinMissing";
+
+export interface DependencyRow {
+  iri: string;
+  versionIri: string | null;
+  status: PinStatus;
+  // The source project's name and its file, as the pin recorded them.
+  project: string | null;
+  file: string | null;
+  // The source as it is now on Home, when it is found.
+  source: { pid: string; name: string; file: string } | null;
+  // The source's current hash and version, when newer (for Review changes…).
+  current: { sha256: string; versionIri: string | null } | null;
+  // The hash moved but the versionIRI did not: the author should version.
+  sameVersion?: boolean;
+}
+
+// One file's uses of a removed term (E-17's uses, by file).
+export interface DependencyUse {
+  doc: string;
+  file: string;
+  count: number;
+}
+
+export interface DependencyChanges {
+  summary: string;
+  versionFrom: string | null;
+  versionTo: string | null;
+  added: { iri: string; label: string }[];
+  removed: { iri: string; label: string; uses: DependencyUse[] }[];
+  relabeled: { iri: string; from: string; to: string }[];
+  changed: { iri: string; label: string; statements: number }[];
+  removedTotal: number;
+  total: number;
+  truncated: boolean;
+  // The hash the pin holds, and the one the source has now, for Take (409 if
+  // the source moved on again between review and take).
+  sha256: string;
+  currentSha256: string | null;
+}
+
+// The project this project pins a vocabulary from (the Add dialog's new
+// source): every project on Home but this one and the missing, each expanded
+// to its ontology and vocabulary files by name and header IRI.
+export interface ProjectVocabularySource {
+  pid: string;
+  name: string;
+  files: { doc: string; file: string; iri: string }[];
+}
 
 // The kinds search can be narrowed to (the editing form's pickers).
 export type SearchKind =

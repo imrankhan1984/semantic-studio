@@ -521,7 +521,12 @@ _READ_CALLS = {
 # The one function that may write it, and the module constants that name it
 # among predicates read: query_schema's predicates that are no hop, and the
 # lines vocabularies.py never counts as use and Remove reads to take away.
-_WRITER = ("vocabularies.py", "add_lines")
+# add_lines is the one writer of owl:imports into a project document (D-128).
+# _export_entry_ontology (projects-anywhere 5.10, D-137) writes owl:imports
+# into `<prefix>-project.ttl`, a throwaway export artifact built from IRIs
+# already held to iri_ok and never saved into any project document, so it is a
+# writer of a standalone file, not of a document: allowed beside add_lines.
+_WRITERS = {("vocabularies.py", "add_lines"), ("projects.py", "_export_entry_ontology")}
 _PREDICATE_SETS = {("query_schema.py", "SCHEMA_PREDICATES"), ("vocabularies.py", "_ADDING")}
 
 
@@ -568,7 +573,7 @@ def owl_imports_writers(source: str, module: str) -> list[str]:
             (p.name for p in _ancestors(node, parents) if isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef))),
             None,
         )
-        if (module, function) == _WRITER:
+        if (module, function) in _WRITERS:
             continue
         if _is_read(node, parents) or _in_predicate_set(node, parents, module):
             continue

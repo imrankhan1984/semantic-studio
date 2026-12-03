@@ -44,15 +44,23 @@ EXPECTED OUTPUT
 */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, getNetworkPolicy, inspectVocabulary, listOntologies } from "../api";
+import { ApiError, getNetworkPolicy, inspectVocabulary, listOntologies, listProjects } from "../api";
 import { editDocId, projectStore } from "../state/projectStore";
-import type { BundledVocabulary, OntologySummary, VocabularyChoice, VocabularyInspection } from "../types";
+import type {
+  BundledVocabulary,
+  OntologySummary,
+  ProjectVocabularySource,
+  ProjectSummary,
+  VocabularyChoice,
+  VocabularyInspection,
+} from "../types";
 import { wrapTab } from "./useDialogTrap";
 import {
   OFFLINE,
   READ_ONLY,
   TABS,
   addedWords,
+  projectSources,
   readingWord,
   validAddress,
   validPrefix,
@@ -66,6 +74,8 @@ interface Props {
   /** Read at once: a row's Add… on a bundled or library vocabulary. */
   preset?: VocabularyChoice | null;
   readOnly?: boolean;
+  /** The IRIs already added, to mark a project's file *Added* (5.7 item 1). */
+  addedIris?: string[];
   onAdded: (iri: string) => void;
   onShowRow: (iri: string) => void;
   onClose: () => void;
@@ -79,6 +89,7 @@ export default function AddVocabularyDialog({
   initialTab = "bundled",
   preset = null,
   readOnly = false,
+  addedIris = [],
   onAdded,
   onShowRow,
   onClose,
@@ -94,6 +105,7 @@ export default function AddVocabularyDialog({
   const [asking, setAsking] = useState(false);
   const [offline, setOffline] = useState(false);
   const [library, setLibrary] = useState<OntologySummary[] | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [address, setAddress] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -126,6 +138,15 @@ export default function AddVocabularyDialog({
       .then((all) => setLibrary(all))
       .catch(() => setLibrary([]));
   }, [tab, library]);
+
+  // The projects on Home, only once the From another project tab is shown
+  // (projects-anywhere 5.7): the list alone, no file parsed.
+  useEffect(() => {
+    if (tab !== "project" || projects !== null) return;
+    listProjects()
+      .then((all) => setProjects(all))
+      .catch(() => setProjects([]));
+  }, [tab, projects]);
 
   const read = useCallback(
     async (choice: VocabularyChoice, name: string) => {
@@ -221,7 +242,12 @@ export default function AddVocabularyDialog({
     setAdding(true);
     setAddError("");
     try {
-      await projectStore.command("AddVocabulary", { iri: found.iri, prefix: prefix.trim() }, () => addedWords(found.sentence), editDocId());
+      // A project source carries `project`, so the command writes the pin
+      // beside the owl:imports line (projects-anywhere 5.7 item 4, D-136).
+      const args = found.project
+        ? { iri: found.iri, prefix: prefix.trim(), project: found.project }
+        : { iri: found.iri, prefix: prefix.trim() };
+      await projectStore.command("AddVocabulary", args, () => addedWords(found.sentence), editDocId());
       closedByAdd.current = true;
       onAdded(found.iri);
     } catch (e) {
@@ -235,6 +261,12 @@ export default function AddVocabularyDialog({
     () => (library ?? []).filter((o) => !o.id.startsWith(`${projectId}-`)),
     [library, projectId],
   );
+
+  const projectFiles: ProjectVocabularySource[] = useMemo(
+    () => projectSources(projects ?? [], projectId),
+    [projects, projectId],
+  );
+  const added = useMemo(() => new Set(addedIris.map((i) => i.replace(/[#/]+$/, ""))), [addedIris]);
 
   const busy = phase === "reading";
   const panelId = (id: SourceTab) => `add-vocabulary-panel-${id}`;
@@ -321,6 +353,40 @@ export default function AddVocabularyDialog({
                     >
                       {o.name}
                     </button>
+                  </li>
+                ))}
+              </ul>
+            ))}
+          {tab === "project" &&
+            (projects === null ? (
+              <p className="detail-note" role="status">
+                Reading your projects…
+              </p>
+            ) : projectFiles.length === 0 ? (
+              <p className="detail-note">No other project on Home has an ontology or vocabulary file.</p>
+            ) : (
+              <ul className="add-vocabulary-list add-vocabulary-projects">
+                {projectFiles.map((p) => (
+                  <li key={p.pid}>
+                    <span className="add-vocabulary-group">{p.name}</span>
+                    <ul>
+                      {p.files.map((f) => {
+                        const isAdded = added.has(f.iri.replace(/[#/]+$/, ""));
+                        return (
+                          <li key={f.doc}>
+                            <button
+                              type="button"
+                              className="add-vocabulary-choice"
+                              aria-disabled={busy || isAdded}
+                              onClick={() => !busy && !isAdded && void read({ project: { pid: p.pid, doc: f.doc } }, f.file)}
+                            >
+                              {f.file} <span className="detail-note add-vocabulary-iri">{f.iri}</span>
+                            </button>
+                            {isAdded && <span className="detail-note"> · Added</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </li>
                 ))}
               </ul>

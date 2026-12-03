@@ -181,6 +181,17 @@ BASIC IDEA
     outside terms (5.8) as read-only boxes, per request, from the merged
     view or the reused vocabulary's index.
 
+    AddVocabulary may reuse a file from another project (projects-anywhere
+    5.7, D-136): cmd_add_vocabulary pins the source bytes through
+    dependencies and records the pin in the manifest beside -- not inside --
+    the undo step, so the pin is no revision and the import line still is.
+    save prunes a .pins/ file once no owl:imports/dcterms:requires names it.
+    dependencies_status, dependency_changes and dependency_take are the
+    service methods behind the three /dependencies routes: the status list,
+    the change list (opening every file for a removed term's uses) and the
+    take, which bumps the project's revisionShift and drops the merged and
+    file caches without moving a revision, so no statement here is rewritten.
+
 INPUTS / INPUT SOURCES
     - Project folders and manifests, through projects.ProjectStore.
     - Command names and arguments, and Turtle text, from routers/projects.py.
@@ -701,6 +712,11 @@ class Change:
     # into the step's editor state, which undo restores.
     declare: Optional[dict] = None
     undeclare: Optional[list] = None
+    # The pin an AddVocabulary from another project writes (projects-anywhere
+    # 5.7, D-136): the manifest record and the bytes to keep in `.pins/`. A
+    # manifest change beside the step, no revision; undoing the Add removes the
+    # line and the next save drops the pin. None for every other command.
+    pin: Optional[tuple] = None
 
 
 class Context:
@@ -716,7 +732,18 @@ class Context:
         imported_from: Optional[Callable[[], dict]] = None,
         declared: Optional[Callable[[], dict]] = None,
         siblings: tuple = (),
+        pid: Optional[str] = None,
+        projects=None,
     ):
+        # The project's own id (projects-anywhere 5.7): AddVocabulary from
+        # another project refuses this project's own file by it. None for a
+        # probe context that runs no such command.
+        self.pid = pid
+        # The service's own ProjectStore (projects-anywhere 5.7): the source of
+        # a *From another project* Add is found through it, never a module-level
+        # singleton, so a test's own data folder is the one read. None for a
+        # probe context.
+        self.projects = projects
         self.graph = graph
         # The project's other files' graphs (D-131): read beside the imports
         # in `imported`, but not imports. A delete counts their statements as
@@ -2827,19 +2854,47 @@ def cmd_set_class_type(ctx: Context, a: dict) -> Change:
 
 
 def cmd_add_vocabulary(ctx: Context, a: dict) -> Change:
-    """AddVocabulary {iri, prefix} (vocabularies-and-ontologies 5.3, D-128):
-    owl:imports for a vocabulary that holds rules, else dcterms:requires,
-    decided here from the inspected copy, and the prefix, as one step."""
+    """AddVocabulary {iri, prefix, project?} (vocabularies-and-ontologies 5.3,
+    D-128; projects-anywhere 5.7, D-136): owl:imports for a vocabulary that
+    holds rules, else dcterms:requires, decided here from the inspected copy,
+    and the prefix, as one step.
+
+    With `project: {pid, doc}`, the source is another project's file, read as
+    saved on disk (5.7 item 2), and the change carries the pin the service
+    writes beside the step (5.7 item 4)."""
+    from . import dependencies
+
     header = header_of(ctx.graph)
     if header is None:
         raise CommandError("This model has no ontology header to add a vocabulary to.")
+    project = a.get("project")
+    pin_data: Optional[tuple] = None
+    pre_source = None
+    if isinstance(project, dict):
+        if ctx.projects is None:
+            raise CommandError("A vocabulary from another project cannot be added here.")
+        if project.get("pid") == ctx.pid:
+            raise CommandError("That file is in this project already; every file sees the others' terms.")
+        try:
+            pre_source, data, _graph = dependencies.source_from(
+                ctx.projects, project.get("pid"), project.get("doc"), ctx.graph
+            )
+        except vocabularies.Refused as exc:
+            raise CommandError(str(exc)) from exc
+        except (LookupError, ValueError, OSError) as exc:
+            raise CommandError("That project file is no longer there.") from exc
+        pin_data = (pre_source, data)
     try:
-        source, prefix = vocabularies.add_plan(ctx.graph, ctx.declared, ctx.manifest, None, a.get("iri"), a.get("prefix"))
+        source, prefix = vocabularies.add_plan(
+            ctx.graph, ctx.declared, ctx.manifest, None, a.get("iri"), a.get("prefix"), source=pre_source
+        )
     except vocabularies.Refused as exc:
         raise CommandError(str(exc)) from exc
     lines, declares = vocabularies.add_lines(header, source.iri, prefix, source.namespace, source.how)
     change = _change(ctx.graph, f"Added {source.title}", adds=lines)
     change.declare = declares
+    if pin_data is not None:
+        change.pin = (dependencies.pin_record(pin_data[0], pin_data[1]), pin_data[1])
     return change
 
 
@@ -3891,10 +3946,27 @@ class EditingService:
         """An ontology or vocabulary file's views join the switched-on data
         and the project's other such files (5.3 items 2 and 6), so every
         file's Explore, Query and outline read the whole project."""
+        # The project's pinned dependencies (projects-anywhere 5.8, D-136):
+        # read by imports.py before the library, on every file, so a pinned
+        # owl:imports resolves to `.pins/` and never the source's newer bytes.
+        document.ontology.pins = lambda: self._pins(pid)
         if document.is_shapes:
             return
         document.ontology.snapshots = lambda: self.snapshots.active(pid)
         document.ontology.siblings = lambda: self._siblings(pid, document.doc)
+
+    def _pins(self, pid: str) -> dict:
+        """{normalised IRI: dependencies.PinView} for the project's manifest
+        dependencies (D-136), read at call time. imports.py resolves a pinned
+        IRI to the project's own `.pins/` copy."""
+        from . import dependencies
+
+        try:
+            manifest = self.projects.manifest(pid)
+            folder = self.projects.folder(pid)
+        except (UnknownProject, OSError, ValueError):
+            return {}
+        return dependencies.project_pins(folder, manifest.get("dependencies", []))
 
     def _siblings(self, pid: str, doc: str) -> tuple:
         """(key, [(Ontology, {doc, file})]) of the project's other ontology
@@ -4265,6 +4337,8 @@ class EditingService:
             document.graph, manifest, imported, document.kind, model, imported_from,
             lambda: self.declared(document),
             tuple(d.graph for d in self.model_docs(document.pid) if d is not document) if siblings else (),
+            pid=document.pid,
+            projects=self.projects,
         )
 
     def _elsewhere(self, document: OpenDocument, iri) -> Optional[OpenDocument]:
@@ -4755,6 +4829,17 @@ class EditingService:
             if change.renamed:
                 self._move_layout(document, *change.renamed)
             class_type = self._remember_class_type(pid, change)
+            if change.pin is not None:
+                # The pin an AddVocabulary from another project writes (5.7
+                # item 4): the bytes into `.pins/`, the record into the
+                # manifest, a manifest change beside the step -- no revision,
+                # no dirty flag, no undo step (D-136). Undoing the Add removes
+                # the owl:imports/dcterms:requires line; save() drops the pin.
+                from . import dependencies
+
+                record, data = change.pin
+                folder = self.projects.folder(pid)
+                self.projects.edit_manifest(pid, lambda m: dependencies.add_pin(folder, m, record, data))
             result = {
                 "revision": document.ontology.revision,
                 "label": change.label,
@@ -5415,6 +5500,18 @@ class EditingService:
                     for key, value in graph_counts(model_doc.graph).items():
                         totals[key] = totals.get(key, 0) + value
                 manifest["counts"] = totals
+            # Drop a pin no owl:imports or dcterms:requires line uses any more
+            # (5.7 item 4, D-136): undoing an Add leaves the pin, and the next
+            # save of any file drops it and its `.pins/` copy.
+            if manifest.get("dependencies"):
+                from . import dependencies
+
+                used: set = set()
+                for model_doc in self.model_docs(pid):
+                    for _s, predicate, obj in model_doc.graph:
+                        if predicate in (OWL.imports, DCTERMS.requires) and isinstance(obj, URIRef):
+                            used.add(str(obj))
+                dependencies.prune(self.projects.folder(pid), manifest, used)
             self.projects.write_manifest(pid, manifest)
             result = {"savedAt": saved_at, "state": document.state()}
         self._refresh_claims(pid)
@@ -5750,6 +5847,62 @@ class EditingService:
         self._project_documents(pid)
         with self._all_locks(pid):
             return self.project_graph(pid)
+
+    # --- pinned dependencies on another project (projects-anywhere 5.8, D-136) --
+
+    def dependencies_status(self, pid: str) -> list[dict]:
+        """The Vocabularies rows' pin statuses (5.8 item 3): computed now, never
+        on open, by finding each source among Home's projects and hashing its
+        saved bytes. No project document lock is taken -- the manifest and the
+        sources are read, not the open graphs."""
+        from . import dependencies
+
+        return dependencies.status_rows(self.projects, pid, self.projects.manifest(pid))
+
+    def dependency_changes(self, pid: str, iri: str) -> dict:
+        """Review changes… (5.9): the pinned graph against the source's current
+        one, each removed term with its uses in this project, counted by file
+        (E-17's uses). KeyError when the IRI is not pinned, which the router
+        answers 404. Every file is open first, so uses() sees them all."""
+        from . import dependencies
+
+        self._project_documents(pid)
+        manifest = self.projects.manifest(pid)
+        with self._all_locks(pid):
+            def uses_of(term: URIRef) -> list[dict]:
+                return self._uses_json(self.uses(pid, term, None), term)
+
+            return dependencies.changes(
+                self.projects, pid, manifest, iri, uses_of, settings.parse_timeout()
+            )
+
+    def dependency_take(self, pid: str, iri: str, sha256: str) -> dict:
+        """Take this version (5.8 item 4, 5.9 item 3): write the new pin and
+        move the imports view's key, so every view, the Checks report and a
+        reasoning result made before it are stale exactly as after Resolve (5.8
+        item 5). SourceMoved (409) if the source no longer has the reviewed
+        hash. No statement in the project changes (5.9 item 4): the pin is a
+        manifest change, and the import lines are untouched.
+
+        The whole-project revision is shifted so the browser refetches, and the
+        merged views and the parsed pin graphs are dropped so the refetch reads
+        the new bytes -- never a revision bump, which would mark the model
+        changed."""
+        from . import dependencies
+
+        self._project_documents(pid)
+        record: dict = {}
+        with self._all_locks(pid):
+            def apply(manifest: dict) -> None:
+                record.update(dependencies.take(self.projects, pid, manifest, iri, sha256))
+
+            self.projects.edit_manifest(pid, apply)
+            dependencies.clear_cache()
+            for document in list(self._project_documents(pid).values()):
+                document.ontology.merged_cache = None
+                document.ontology.file_cache = {}
+            self._shifted(pid, 1)
+        return {**record, "revisionShift": self._shift.get(pid, 0)}
 
     def branch_map(self, pid: str) -> dict:
         """relationship -> its branch concept, read from the project's shapes

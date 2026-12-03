@@ -91,6 +91,8 @@ import type {
   VocabularyChoice,
   VocabularyInspection,
   VocabularyList,
+  DependencyRow,
+  DependencyChanges,
   SaveResult,
   ImportFilesResult,
   ImportsListing,
@@ -1409,6 +1411,32 @@ export function inspectVocabulary(
     init = { method: "POST", headers: JSON_WRITE, body: JSON.stringify(choice), signal };
   }
   return send(projectUrl(pid, "/vocabularies/inspect"), init).then((r) => handle<VocabularyInspection>(r));
+}
+
+// Each pinned dependency's status (projects-anywhere 5.8 item 3, D-136),
+// computed now, never on open: the source found on Home and its bytes hashed.
+export function getDependencies(pid: string): Promise<DependencyRow[]> {
+  return send(projectUrl(pid, "/dependencies")).then((r) => handle<DependencyRow[]>(r));
+}
+
+// Review changes… (5.9): the pinned graph against the source's current one,
+// by subject, at most 200 rows with the true total. A removed term carries its
+// uses in this project, by file.
+export function getDependencyChanges(pid: string, iri: string): Promise<DependencyChanges> {
+  return send(projectUrl(pid, `/dependencies/changes?iri=${encodeURIComponent(iri)}`)).then((r) =>
+    handle<DependencyChanges>(r),
+  );
+}
+
+// Take this version (5.8 item 4, 5.9 item 3): write the new pin, move the
+// imports view's key, change no statement. `sha256` is the version reviewed;
+// 409 if the source moved on since. Mutating, so it carries CLIENT_HEADER.
+export function takeDependency(pid: string, iri: string, sha256: string): Promise<{ revisionShift: number }> {
+  return send(projectUrl(pid, "/dependencies/take"), {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ iri, sha256 }),
+  }).then((r) => handle<{ revisionShift: number }>(r));
 }
 
 // Box positions and the shown set. Not a change to the model (D-087).
