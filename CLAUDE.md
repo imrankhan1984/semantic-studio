@@ -56,7 +56,7 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2538 tests (+2 marked `network`, deselected)
+cd backend  && python -m pytest tests    # 2559 tests (+2 marked `network`, deselected)
 cd frontend && npm run test              # 2312 tests, vitest
 ```
 
@@ -69,7 +69,7 @@ run everything, budgets included.
 `vite build`) and `docker` (`docker build .`). `budgets` only reports. A build
 is not done until CI is green on its pull request.
 
-**Timing budgets are separated, not deleted.** Fifty-six backend tests carry
+**Timing budgets are separated, not deleted.** Fifty-eight backend tests carry
 `@pytest.mark.perf`; twelve frontend tests have `[budget]` in their title. CI runs
 them only in `budgets` (`-m "perf and not network"`, `npm run test:budgets`).
 A command-line `-m` *replaces* `pytest.ini`'s `-m "not network"`, so always name
