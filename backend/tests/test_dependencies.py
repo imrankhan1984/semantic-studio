@@ -345,6 +345,108 @@ def test_ac21_change_list_cap_200():
 
 
 # ---------------------------------------------------------------------------
+# CF-15: a term whose statements hold a blank node (an owl:Restriction, a
+# union domain, any RDF list) is compared through its canonicalized closure,
+# so the same text parsed twice is never reported as changed. rdflib mints a
+# fresh identity for every blank node on every parse, so set-of-triples
+# comparison called every such term changed.
+# ---------------------------------------------------------------------------
+
+
+def _restriction_source(base: str, version: str, filler: str, extra: str = "") -> bytes:
+    """A vocabulary whose class Pump carries an owl:someValuesFrom restriction
+    (a blank node). `filler` is the restriction's someValuesFrom class; `extra`
+    is appended verbatim (an unrelated class, to prove a real add is seen)."""
+    return (
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+        f"@prefix : <{base}> .\n\n"
+        f"<{base}> a owl:Ontology ;\n    owl:versionIRI <{version}> .\n\n"
+        ":Motor a owl:Class ; rdfs:label \"Motor\"@en .\n"
+        ":Gearbox a owl:Class ; rdfs:label \"Gearbox\"@en .\n"
+        ":hasPart a owl:ObjectProperty ; rdfs:label \"has part\"@en .\n"
+        ":Pump a owl:Class ; rdfs:label \"Pump\"@en ;\n"
+        f"    rdfs:subClassOf [ a owl:Restriction ; owl:onProperty :hasPart ; owl:someValuesFrom :{filler} ] .\n"
+        + extra
+    ).encode("utf-8")
+
+
+def test_cf15_untouched_restriction_is_not_changed():
+    """A restricted class, untouched, across a save that adds an unrelated
+    class: the add is reported, the restricted class is not changed."""
+    base = "http://example.org/motors#"
+    src_pid, _, header = _make_source("Motors", version=f"{base}1", terms=[("Motor", "Motor")])
+    _write_source(src_pid, _restriction_source(base, f"{base}1", "Motor"))
+    dep = _create("Catalogue")
+    client.post(f"/api/projects/{dep['id']}/open")
+    _add_from_project(dep["id"], src_pid)
+
+    # Save the source again: the restriction's text is identical, one unrelated
+    # class is added.
+    _write_source(src_pid, _restriction_source(
+        base, f"{base}2", "Motor",
+        extra=":Valve a owl:Class ; rdfs:label \"Valve\"@en .\n",
+    ))
+
+    changes = client.get(f"/api/projects/{dep['id']}/dependencies/changes", params={"iri": header}).json()
+    assert changes["summary"] == "1 added, 0 removed, 0 relabeled, 0 changed."
+    assert [a["iri"] for a in changes["added"]] == [base + "Valve"]
+    assert changes["changed"] == []
+
+
+def test_cf15_changed_restriction_filler_is_changed():
+    """The restriction's someValuesFrom moves from Motor to Gearbox: that class
+    is reported as changed."""
+    base = "http://example.org/motors#"
+    src_pid, _, header = _make_source("Motors", version=f"{base}1", terms=[("Motor", "Motor")])
+    _write_source(src_pid, _restriction_source(base, f"{base}1", "Motor"))
+    dep = _create("Catalogue")
+    client.post(f"/api/projects/{dep['id']}/open")
+    _add_from_project(dep["id"], src_pid)
+
+    _write_source(src_pid, _restriction_source(base, f"{base}2", "Gearbox"))
+
+    changes = client.get(f"/api/projects/{dep['id']}/dependencies/changes", params={"iri": header}).json()
+    assert changes["summary"] == "0 added, 0 removed, 0 relabeled, 1 changed."
+    assert [c["iri"] for c in changes["changed"]] == [base + "Pump"]
+
+
+def test_cf15_untouched_union_domain_is_not_changed():
+    """A property with an owl:unionOf domain (an RDF list of blank nodes),
+    untouched across a save: not reported as changed."""
+    base = "http://example.org/motors#"
+
+    def union_source(version: str, extra: str = "") -> bytes:
+        return (
+            "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+            "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+            f"@prefix : <{base}> .\n\n"
+            f"<{base}> a owl:Ontology ;\n    owl:versionIRI <{version}> .\n\n"
+            ":Pump a owl:Class ; rdfs:label \"Pump\"@en .\n"
+            ":Engine a owl:Class ; rdfs:label \"Engine\"@en .\n"
+            ":hasMotor a owl:ObjectProperty ; rdfs:label \"has motor\"@en ;\n"
+            "    rdfs:domain [ owl:unionOf ( :Pump :Engine ) ] .\n"
+            + extra
+        ).encode("utf-8")
+
+    src_pid, _, header = _make_source("Motors", version=f"{base}1", terms=[("Motor", "Motor")])
+    _write_source(src_pid, union_source(f"{base}1"))
+    dep = _create("Catalogue")
+    client.post(f"/api/projects/{dep['id']}/open")
+    _add_from_project(dep["id"], src_pid)
+
+    # Save again with one unrelated class added; the union domain is untouched.
+    _write_source(src_pid, union_source(
+        f"{base}2", extra=":Valve a owl:Class ; rdfs:label \"Valve\"@en .\n",
+    ))
+
+    changes = client.get(f"/api/projects/{dep['id']}/dependencies/changes", params={"iri": header}).json()
+    assert changes["summary"] == "1 added, 0 removed, 0 relabeled, 0 changed."
+    changed_or_relabeled = {c["iri"] for c in changes["changed"]} | {r["iri"] for r in changes["relabeled"]}
+    assert base + "hasMotor" not in changed_or_relabeled
+
+
+# ---------------------------------------------------------------------------
 # AC-22: taking a version moves the view key and rewrites nothing
 # ---------------------------------------------------------------------------
 

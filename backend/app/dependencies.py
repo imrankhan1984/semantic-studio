@@ -50,7 +50,9 @@ BASIC IDEA
     source's current graph and compares them by subject in the vocabulary's
     own namespaces: terms added, removed (each with its uses in this project,
     counted by file as E-17 counts them), relabeled, and otherwise changed, at
-    most 200 rows with the true total.
+    most 200 rows with the true total. A term whose statements hold a blank
+    node is compared through its canonicalized closure, so a restriction or a
+    list unchanged in the text is never reported as changed (CF-15).
 
     **Taking a version (5.8 item 4, 5.9 item 3).** take() writes the new bytes
     to `.pins/` and the new pin to the manifest; the old pin file stays
@@ -86,7 +88,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
-from rdflib import Graph, URIRef
+from rdflib import BNode, Graph, URIRef
+from rdflib.compare import to_canonical_graph
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
 from .graph_builder import pick_label
@@ -682,11 +685,25 @@ def _diff(pinned: Graph, current: Graph, spaces: tuple[str, ...]) -> tuple:
             relabeled.append((str(subject), old_label or "", new_label or ""))
         old_statements = set(pinned.triples((subject, None, None)))
         new_statements = set(current.triples((subject, None, None)))
-        delta = len(old_statements ^ new_statements)
+        # A term carrying a blank node -- an owl:Restriction, a union domain,
+        # any RDF list -- cannot be compared as a set of triples (CF-15):
+        # rdflib mints a fresh identity for every blank node on every parse, so
+        # the same text parsed twice already differs. Compare its closure
+        # (Graph.cbd, the subject plus its blank-node sub-tree) with the blank
+        # nodes canonicalized, so only a real change of structure counts. Done
+        # only for the terms that hold a blank node, so the 10,000-term budget
+        # (test_budget_changes) still pays nothing for the common case.
+        if any(isinstance(t[2], BNode) for t in old_statements) or any(
+            isinstance(t[2], BNode) for t in new_statements
+        ):
+            diff = set(to_canonical_graph(pinned.cbd(subject))) ^ set(
+                to_canonical_graph(current.cbd(subject))
+            )
+        else:
+            diff = old_statements ^ new_statements
+        delta = len(diff)
         # A relabel is already counted; only other statement changes count here.
-        label_delta = sum(
-            1 for t in old_statements ^ new_statements if t[1] in _LABEL_PREDICATES
-        )
+        label_delta = sum(1 for t in diff if t[1] in _LABEL_PREDICATES)
         other = delta - label_delta
         if other > 0:
             changed.append((str(subject), _label(current, subject), other))
