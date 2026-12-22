@@ -64,6 +64,11 @@ INPUTS / INPUT SOURCES (props)
       shows through App's *Building graph…* (wording 5.1).
     - theme: which colour palette to use.
     - hiddenKinds: kinds toggled off in the legend (hidden).
+    - hideRuleLines: the Legend's *rule lines* pressed (graph-filters 5.3
+      item 10a): every `rule` edge is hidden by the edge reducer, an
+      expansion's too, and *disjoint with* stays drawn. No request.
+    - filteredEmpty: a filter left nothing to draw; the canvas says so in
+      place of a graph (graph-filters 5.5 item 20).
     - selected + focusTick: the selected node and a counter that, when bumped,
       re-centres the camera on it. `selected` is NOT guaranteed to be a node in
       this graph — see focusTarget. When it is not, the request is honoured
@@ -384,6 +389,10 @@ interface Props {
   /** A graph is on its way: App's *Building graph…* covers the canvas, and
    *  the empty state under it would say no ontology is open (wording 5.1). */
   loading?: boolean;
+  /** Hide every line of kind `rule` (graph-filters 5.3 item 10a). */
+  hideRuleLines?: boolean;
+  /** The filters hid every entity: say so where the graph would be. */
+  filteredEmpty?: boolean;
 }
 
 // Graphs up to this many nodes animate with a per-frame synchronous
@@ -554,6 +563,8 @@ export default function GraphView({
   frameTick = 0,
   leftRail,
   loading = false,
+  hideRuleLines = false,
+  filteredEmpty = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
@@ -566,6 +577,7 @@ export default function GraphView({
   const hoveredRef = useRef<string | null>(null);
   const selectedRef = useRef<string | null>(null);
   const hiddenRef = useRef<Set<string>>(hiddenKinds);
+  const hideRulesRef = useRef(hideRuleLines);
   const paletteRef = useRef(PALETTES[theme]);
   const queryModeRef = useRef(queryMode);
   const pathRef = useRef<Set<string>>(queryPathIris ?? EMPTY_SET);
@@ -632,6 +644,7 @@ export default function GraphView({
 
   selectedRef.current = selected;
   hiddenRef.current = hiddenKinds;
+  hideRulesRef.current = hideRuleLines;
   paletteRef.current = PALETTES[theme];
   queryModeRef.current = queryMode;
   pathRef.current = queryPathIris ?? EMPTY_SET;
@@ -926,6 +939,12 @@ export default function GraphView({
           ...attrs,
           color: edgeColor(palette, attrs.kind as string),
         };
+        // Before anything else, by kind alone: a rule line is hidden whatever
+        // its ends, and a merged expansion's rule lines with the rest (10b).
+        if (hideRulesRef.current && attrs.kind === "rule") {
+          res.hidden = true;
+          return res;
+        }
         const g = graphRef.current;
         if (!g) return res;
         const src = g.source(edge);
@@ -1275,7 +1294,7 @@ export default function GraphView({
     // needing the user to reselect.
     renderer.setSetting("defaultDrawNodeHover", NODE_HOVER_DRAWERS[theme]);
     renderer.refresh({ skipIndexation: true });
-  }, [hiddenKinds, selected, theme, queryMode, queryPathIris, queryCandidates, queryResults]);
+  }, [hiddenKinds, hideRuleLines, selected, theme, queryMode, queryPathIris, queryCandidates, queryResults]);
 
   // Honour a change to the motion preference without a reload (AC-11).
   //
@@ -1430,6 +1449,13 @@ export default function GraphView({
                 : undefined
             }
           />
+          {/* Nothing passed the filters (5.5 item 20): the empty state's
+              place and look, with the one sentence that says why. */}
+          {data && filteredEmpty && data.nodes.length === 0 && (
+            <div className="graph-empty">
+              <p>Nothing matches these filters.</p>
+            </div>
+          )}
           {!data && !loading && (
             <div className="graph-empty">
               <p>No ontology open.</p>

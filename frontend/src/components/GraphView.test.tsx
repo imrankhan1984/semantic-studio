@@ -45,7 +45,9 @@ EXPECTED OUTPUT
     - Pass/fail per assertion, covering AC-1 to AC-5 and AC-12 of
       visual-defects, the off-graph selection crash, and AC-2, AC-3, AC-7
       and the Section 10 rows of query-page-rework (a query's results
-      ringed, named and framed).
+      ringed, named and framed), and AC-16, AC-17 and AC-18 of graph-filters
+      (rule lines hidden by the edge reducer, an expansion's too, and the
+      canvas's sentence when nothing passed).
 ================================================================================
 */
 
@@ -2140,6 +2142,72 @@ describe("many results (query-page-rework 5.2, code review)", () => {
     expect(res.forceLabel).toBe(true);
     expect(res.label).toBe("M 0");
     expect(res.color).not.toBe(PALETTES.dark.dimNode);
+    view.unmount();
+  });
+});
+
+describe("hidden rule lines (graph-filters 5.3 item 10a, AC-17, AC-18)", () => {
+  afterEach(() => {
+    vi.clearAllTimers();
+    document.body.innerHTML = "";
+  });
+
+  /** WITH_RULES plus a disjointWith line, which shares the rule colour and
+   *  must stay drawn. */
+  const RULES_AND_DISJOINT: VizGraph = {
+    ...WITH_RULES,
+    edges: [
+      ...WITH_RULES.edges,
+      { source: "http://x/Order", target: "http://x/Party", kind: "disjointWith", label: "" },
+    ],
+  };
+
+  function hiddenByKind(): Record<string, boolean[]> {
+    const { edgeReducer } = sigmaCalls.last.settings;
+    const graph = sigmaCalls.last.graph;
+    const seen: Record<string, boolean[]> = {};
+    graph.forEachEdge((edge: string, attrs: { kind: string }) => {
+      (seen[attrs.kind] ??= []).push(edgeReducer(edge, attrs).hidden === true);
+    });
+    return seen;
+  }
+
+  it("the reducer hides every rule line and leaves disjoint with drawn", async () => {
+    const { view, rerender } = await renderView({ data: RULES_AND_DISJOINT, theme: "light" });
+    expect(hiddenByKind()).toEqual({ rule: [false, false], disjointWith: [false] });
+    await rerender({ hideRuleLines: true });
+    expect(hiddenByKind()).toEqual({ rule: [true, true], disjointWith: [false] });
+    await rerender({ hideRuleLines: false });
+    expect(hiddenByKind()).toEqual({ rule: [false, false], disjointWith: [false] });
+    view.unmount();
+  });
+
+  it("an expansion's rule line is drawn hidden too (10b)", async () => {
+    const { view, rerender } = await renderView({ data: RULES_AND_DISJOINT, theme: "light", hideRuleLines: true });
+    const expansion: VizNeighborhood = {
+      nodes: [
+        { id: "http://x/Party", label: "Party", kind: "class", degree: 1 },
+        { id: "http://x/Role", label: "Role", kind: "class", degree: 1 },
+      ],
+      edges: [{ ...WITH_RULES.edges[0], source: "http://x/Party", target: "http://x/Role", key: { ...RULE_KEY("some", null), filler: "http://x/Role" } }],
+      stats: { ...DATA.stats, neighborTotal: 1, center: "http://x/Party" },
+    };
+    await rerender({ expansion: { data: expansion, token: 1 } });
+    expect(hiddenByKind().rule).toEqual([true, true, true]);
+    view.unmount();
+  });
+
+  it("says Nothing matches these filters when nothing passed (AC-16)", async () => {
+    const empty: VizGraph = {
+      nodes: [],
+      edges: [],
+      stats: { ...DATA.stats, nodeCount: 0, edgeCount: 0, filteredTotal: 0 },
+    };
+    const { view, rerender } = await renderView({ data: empty, filteredEmpty: true });
+    expect(screen.getByText("Nothing matches these filters.")).toBeTruthy();
+    expect(screen.queryByText("No ontology open.")).toBeNull();
+    await rerender({ data: DATA, filteredEmpty: false });
+    expect(screen.queryByText("Nothing matches these filters.")).toBeNull();
     view.unmount();
   });
 });

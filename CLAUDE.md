@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2559 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2312 tests, vitest
+cd backend  && python -m pytest tests    # 2581 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2370 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -69,7 +69,7 @@ run everything, budgets included.
 `vite build`) and `docker` (`docker build .`). `budgets` only reports. A build
 is not done until CI is green on its pull request.
 
-**Timing budgets are separated, not deleted.** Fifty-eight backend tests carry
+**Timing budgets are separated, not deleted.** Sixty backend tests carry
 `@pytest.mark.perf`; twelve frontend tests have `[budget]` in their title. CI runs
 them only in `budgets` (`-m "perf and not network"`, `npm run test:budgets`).
 A command-line `-m` *replaces* `pytest.ini`'s `-m "not network"`, so always name
@@ -220,7 +220,9 @@ backend/app/
   modeling_checks.py The 5.9 checks: refusals and warnings, in plain words;
                      the hierarchy-move warning across files (E-17)
   templates/         The three New project templates, Turtle with placeholders
-  graph_builder.py   RDF -> visualization nodes and edges, labels, node kinds
+  graph_builder.py   RDF -> visualization nodes and edges, labels, node kinds;
+                     the namespace index and the filters before the budget
+                     (D-138)
   query_schema.py    Class-level schema powering the visual query builder
   sparql_exec.py     SELECT-only execution, row cap, wall-clock timeout
   embedded_queries.py  SPARQL stored in the file (SHACL, SPIN), listed never run
@@ -271,8 +273,10 @@ frontend/src/
                      authoring state (D-084); App's own state is not in it
   sparql/            Pure query-building logic
   explore/           Pure Explore-mode logic: the suggestion ranking, the
-                     ontology summary sentence, and the graph's one label
-                     overlap rule (labelBoxes.ts, D-110)
+                     ontology summary sentence, the graph's one label
+                     overlap rule (labelBoxes.ts, D-110), and the graph
+                     filters' state, rows and sentences (graphFilters.ts,
+                     D-138)
   reasoning/         Pure reasoning words: status lines, headings, endings and
                      when a result is stale (reasonSentences.ts)
   explain/           Pure In plain words logic (D-114): the detail panel's
@@ -428,7 +432,7 @@ leaves one behind.
 - A neighbourhood reaches `GraphView` on `expansion={data, token}`, never through `data`. [expand-on-demand]
 - The merge lays out new nodes only, and centres on a selection only if it added it. [expand-on-demand, leads somewhere]
 - Positions are asserted to three decimals; ForceAtlas2 quantises. [expand-on-demand]
-- `GraphNotice` hides only when `!truncated && !canReduce`, and has no dismiss. [both directions]
+- `GraphNotice` hides only when `!truncated && !canReduce` and no filter is on (`noticeShows`), and has no dismiss (G-3). [both directions, Graph filters]
 - The budget floor is learned from the first `stats.budget`, never written in. [both directions]
 - Reduced motion settles by time, before `new Sigma`; `matchMedia` is read once per mount. [Keyboard reach]
 - The graph is not node-navigable (D-025); toolbar tab order stays document order. [Keyboard reach]
@@ -438,6 +442,9 @@ leaves one behind.
 - The label boxes are cleared on `beforeRender`, and `explore/labelBoxes.ts` is the only overlap rule (D-110). [Explore and Query layout]
 - `graph_builder.py` reads restrictions only through `axioms.py`, once per blank node; `axioms.draws_line` is the canvas's test too (D-113). [Explore rules]
 - A rule edge is keyed by its `key`: two rules can join the same two classes. [Explore rules]
+- The namespace and connection-count filters run on the server before the budget (`budget_viz`, D-138); each node's namespace and the budget's order are worked out once per viz build and kept beside its nodes (`viz["namespaces"]`, `viz["ranked"]`), never on a node and never in `stats`, which is written to metadata. [Graph filters]
+- `/neighborhood` and `/nodes` take no filter: an explicit ask draws what was asked for (D-118). Rule lines are hidden by the edge reducer, never sent. [Graph filters]
+- The filters are not in `graphFor`'s identity: the canvas and the Legend stay up while a filtered graph comes, and focus stays on the row; with none on, `getGraph` is called with no filter argument. [Graph filters]
 
 **Modeling canvas**
 - Only `canvas/` imports `@xyflow/react`, and App reaches `canvas/` only through `React.lazy` (D-086). [modeling canvas]
@@ -626,6 +633,7 @@ leaves one behind.
 - The dependency status is computed when the Vocabularies list asks for it (`GET /dependencies`), never on open; the change list and status read the pinned graph against the source's current one, excluding the `owl:Ontology` headers. [Pinned dependencies]
 - A take never rewrites a statement in the dependent project: it replaces the pin bytes, bumps the project's `revisionShift` and drops the merged/file caches (not the revision), and answers 409 if the source no longer has the reviewed hash. [Pinned dependencies]
 - `save` prunes a `.pins/` file once no `owl:imports`/`dcterms:requires` names it; `test_no_direct_mutation.py` still holds, as a pin is not a document mutation. [Pinned dependencies]
+- The change list compares a term holding a blank node through its canonicalized closure (`to_canonical_graph` over `Graph.cbd`), never as a set of triples, and canonicalizes only those terms, so `test_budget_changes` keeps its budget (CF-15). [blank node in the change list]
 - Export never writes into the project folder; it excludes `.pins/` from the walk and composes the import entry, `catalog-v001.xml` (every IRI through `quoteattr`) and `imports/` from the pins and bundled copies (`imports.export_bytes`), resolving the closure locally (D-137). `projects.py:_export_entry_ontology` is the one other allowed `owl:imports` writer, past `test_projects.py`'s AST scan, because it writes a standalone export artifact, not a project document. [Pinned dependencies]
 
 **Screens and focus**

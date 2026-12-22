@@ -566,6 +566,35 @@ describe("the merged-view flag (external-access Stage 2)", () => {
   });
 });
 
+describe("the graph filters (graph-filters 5.4, AC-8, AC-11)", () => {
+  const none = { hiddenNs: new Set<string>(), hideOther: false, minDegree: 0 };
+
+  it("sends hideNs once per namespace, hideOther and minDegree, and nothing when none is on", async () => {
+    await api.getGraph("ont-1");
+    await api.getGraph("ont-1", undefined, false, none);
+    await api.getGraph("ont-1", 4000, true, {
+      // Sorted on the way out: the same namespaces pressed in another order
+      // are the same request.
+      hiddenNs: new Set(["http://qudt.org/vocab/unit/", "http://e.org/a#"]),
+      hideOther: true,
+      minDegree: 3,
+    });
+    expect(recorded.map((r) => r.url)).toEqual([
+      "/api/ontologies/ont-1/graph",
+      "/api/ontologies/ont-1/graph",
+      "/api/ontologies/ont-1/graph?limit=4000" +
+        "&hideNs=http%3A%2F%2Fe.org%2Fa%23" +
+        "&hideNs=http%3A%2F%2Fqudt.org%2Fvocab%2Funit%2F" +
+        "&hideOther=true&minDegree=3&imports=true",
+    ]);
+  });
+
+  it("never sends rule lines: they are hidden in the browser", async () => {
+    await api.getGraph("ont-1", undefined, false, { ...none, hideRuleLines: true } as never);
+    expect(recorded.map((r) => r.url)).toEqual(["/api/ontologies/ont-1/graph"]);
+  });
+});
+
 describe("projects in the client (authoring-foundations)", () => {
   afterEach(() => api.setDisplayLanguage(null));
 

@@ -368,7 +368,25 @@ export interface VizGraph {
     // Of kindCounts.class, those typed only rdfs:Class, whole-ontology too:
     // the legend's RDFS class line (portal-foundations 5.3).
     rdfsClassCount?: number;
+    // Entities that passed the graph filters, before the budget
+    // (graph-filters 5.5): what the notice's "the other 1,932" counts.
+    // Optional because /neighborhood and /nodes are never filtered (D-118).
+    filteredTotal?: number;
+    // The Legend's namespace rows and Other, whole-ontology like kindCounts
+    // and unchanged by the filters (graph-filters 5.1). A node never carries
+    // its namespace: the server filters, and 2,000 addresses would grow every
+    // response (Section 10).
+    namespaces?: NamespaceCount[];
+    otherNamespaces?: { namespaces: number; count: number };
   };
+}
+
+/** One listed namespace (graph-filters 5.1): its address, its name (a
+ *  declared prefix with a colon, or the address) and its entity count. */
+export interface NamespaceCount {
+  iri: string;
+  name: string;
+  count: number;
 }
 
 // The /neighborhood response: one entity, its highest-degree neighbours up to

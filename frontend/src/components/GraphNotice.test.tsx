@@ -30,13 +30,16 @@ INPUTS / INPUT SOURCES
 
 EXPECTED OUTPUT
     - Pass/fail per assertion, covering AC-3, AC-10, AC-20, AC-21 and AC-22 of
-      partial-graph-rendering, AC-1 to AC-5 of show-less, and defect D-2.
+      partial-graph-rendering, AC-1 to AC-5 of show-less, defect D-2, and
+      AC-14, AC-15, AC-16 and AC-18 of graph-filters (the filter sentence,
+      the bar shown while a filter is on, Clear filters and its focus).
 ================================================================================
 */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GraphNotice from "./GraphNotice";
+import { NO_FILTERS, type GraphFilters } from "../explore/graphFilters";
 import type { VizGraph } from "../types";
 
 /** Stats for a graph of 2,000 drawn nodes out of 18,717 — FIBO's real size. */
@@ -279,5 +282,105 @@ describe("GraphNotice", () => {
     );
     expect(showMore().disabled).toBe(true);
     expect(document.activeElement).toBe(showLess());
+  });
+});
+
+// --- graph-filters 5.5 -------------------------------------------------------
+
+/** QUDT's numbers (graph-filters Section 1): 5,844 entities, 2,932 in unit:. */
+function qudtStats(overrides: Partial<VizGraph["stats"]> = {}): VizGraph["stats"] {
+  return truncatedStats({ nodeTotal: 5844, kindCounts: { class: 5844 }, ...overrides });
+}
+
+const UNIT_HIDDEN: GraphFilters = { ...NO_FILTERS, hiddenNs: new Set(["http://qudt.org/vocab/unit/"]) };
+
+function renderFiltered(
+  stats: VizGraph["stats"],
+  filters: GraphFilters,
+  restoreFocus: "more" | "less" | "clear" | null = null,
+  defaultBudget = 2000,
+) {
+  const onClearFilters = vi.fn();
+  const onFocusRestored = vi.fn();
+  const view = render(
+    <GraphNotice
+      stats={stats}
+      defaultBudget={defaultBudget}
+      atMaximum={false}
+      restoreFocus={restoreFocus}
+      filters={filters}
+      onClearFilters={onClearFilters}
+      onShowMore={() => {}}
+      onShowLess={() => {}}
+      onFocusRestored={onFocusRestored}
+    />,
+  );
+  return { onClearFilters, onFocusRestored, view };
+}
+
+const clearFilters = () => screen.queryByRole("button", { name: "Clear filters" }) as HTMLButtonElement | null;
+
+describe("GraphNotice with filters (graph-filters 5.5)", () => {
+  it("shows over a graph neither cut nor raised while a filter is on (AC-14)", () => {
+    renderFiltered(qudtStats({ nodeCount: 1932, filteredTotal: 1932, truncated: false }), UNIT_HIDDEN);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Filters hide 3,912 of 5,844 entities. Showing the other 1,932.",
+    );
+    // Everything that passed is drawn: Show more has nothing more to draw.
+    expect(showMore().disabled).toBe(true);
+    expect(showMore().title).toBe("Every entity that passes the filters is drawn.");
+  });
+
+  it("says the rest is still cut with whole-ontology counts (AC-14)", () => {
+    renderFiltered(qudtStats({ filteredTotal: 2912 }), UNIT_HIDDEN);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Filters hide 2,932 of 5,844 entities. Showing the 2,000 most connected of the other 2,912.",
+    );
+    expect(showMore().disabled).toBe(false);
+  });
+
+  it("says when nothing passed (AC-16)", () => {
+    renderFiltered(qudtStats({ nodeCount: 0, filteredTotal: 0, truncated: false }), { ...NO_FILTERS, minDegree: 10 });
+    expect(screen.getByRole("status").textContent).toContain("Filters hide all 5,844 entities.");
+  });
+
+  it("behaves as before with every filter off (AC-14)", () => {
+    const { view } = renderFiltered(qudtStats({ nodeCount: 300, nodeTotal: 300, truncated: false }), NO_FILTERS);
+    expect(view.container.firstChild).toBeNull();
+    cleanup();
+    renderFiltered(qudtStats({}), NO_FILTERS);
+    expect(screen.getByRole("status").textContent).toContain("Showing the 2,000 most connected of 5,844 entities.");
+    expect(clearFilters()).toBeNull();
+  });
+
+  it("carries Clear filters after the budget pair, only while a filter is on (AC-15)", () => {
+    const { onClearFilters } = renderFiltered(qudtStats({ filteredTotal: 2912 }), UNIT_HIDDEN);
+    const buttons = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(buttons).toEqual(["Show less", "Show more", "Clear filters"]);
+    fireEvent.click(clearFilters()!);
+    expect(onClearFilters).toHaveBeenCalledTimes(1);
+  });
+
+  it("after Clear filters, focus goes to Show more (AC-15)", () => {
+    const { onFocusRestored } = renderFiltered(qudtStats({}), NO_FILTERS, "clear");
+    expect(document.activeElement).toBe(showMore());
+    expect(onFocusRestored).toHaveBeenCalledTimes(1);
+  });
+
+  it("after Clear filters with nothing more to draw, focus goes to Show less", () => {
+    renderFiltered(qudtStats({ nodeCount: 5844, truncated: false, budget: 8000 }), NO_FILTERS, "clear");
+    expect(document.activeElement).toBe(showLess());
+  });
+
+  it("says rule lines are hidden, alone or after the budget's sentence (AC-18)", () => {
+    const rules = { ...NO_FILTERS, hideRuleLines: true };
+    renderFiltered(qudtStats({ nodeCount: 300, nodeTotal: 300, filteredTotal: 300, truncated: false }), rules);
+    expect(screen.getByRole("status").textContent).toContain("Rule lines are hidden.");
+    expect(clearFilters()).not.toBeNull();
+    cleanup();
+    renderFiltered(qudtStats({}), rules);
+    expect(screen.getByRole("status").textContent).toContain(
+      "Showing the 2,000 most connected of 5,844 entities. Search for anything that is not drawn. Rule lines are hidden.",
+    );
   });
 });

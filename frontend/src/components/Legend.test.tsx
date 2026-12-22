@@ -35,7 +35,8 @@ INPUTS / INPUT SOURCES
 
 EXPECTED OUTPUT
     - Pass/fail per assertion, covering AC-1 to AC-4 and AC-14 of
-      keyboard-and-motion.
+      keyboard-and-motion, and AC-9, AC-10 and AC-17 of graph-filters (the
+      namespace rows, Fewest connections and the *rule lines* button).
 ================================================================================
 */
 
@@ -43,6 +44,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Legend, { LEGEND_KEY } from "./Legend";
 import { EDGES } from "../theme/kinds";
+import { NO_FILTERS, type GraphFilters } from "../explore/graphFilters";
+import type { NamespaceCount } from "../types";
+import STYLESHEET from "../index.css?raw";
 
 /** jsdom's window is 1024 px wide, where the legend starts folded (5.2). */
 function setWidth(px: number) {
@@ -444,10 +448,10 @@ describe("Legend rule row (explore-rules 5.2, AC-2)", () => {
       "subclass of",
     ]);
     const rule = rows[1];
-    // A word and a line in the rule colour, not a control.
+    // Still a list item with a line in the rule colour; since graph-filters
+    // 5.3 item 10a it holds the one relation button, *rule lines*.
     expect(rule.tagName).toBe("LI");
-    expect(rule.querySelector("button")).toBeNull();
-    expect(rule.getAttribute("tabindex")).toBeNull();
+    expect(rule.querySelector("button")?.getAttribute("aria-label")).toBe("rule lines");
     expect((rule.querySelector(".line") as HTMLElement).style.background).toBe(hexToRgb(EDGES.light.rule));
   });
 
@@ -462,3 +466,169 @@ function hexToRgb(hex: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   return `rgb(${r}, ${g}, ${b})`;
 }
+
+// --- graph-filters: namespaces, Fewest connections, rule lines ---------------
+
+const QUDTISH: NamespaceCount[] = [
+  { iri: "http://qudt.org/vocab/unit/", name: "unit:", count: 2932 },
+  { iri: "http://qudt.org/vocab/quantitykind/", name: "quantitykind:", count: 1224 },
+  {
+    iri: "http://example.org/a/very/long/address/that/is/wider/than/the/legend/rail/itself/",
+    name: "http://example.org/a/very/long/address/that/is/wider/than/the/legend/rail/itself/",
+    count: 2,
+  },
+];
+
+function renderFiltered(over: {
+  namespaces?: NamespaceCount[];
+  other?: { namespaces: number; count: number };
+  filters?: Partial<GraphFilters>;
+  edgeKinds?: string[];
+} = {}) {
+  const spies = {
+    onToggleNamespace: vi.fn(),
+    onToggleOther: vi.fn(),
+    onMinDegree: vi.fn(),
+    onToggleRuleLines: vi.fn(),
+  };
+  render(
+    <Legend
+      theme="light"
+      kindCounts={COUNTS}
+      edgeKinds={over.edgeKinds ?? EDGE_KINDS}
+      hiddenKinds={new Set()}
+      onToggleKind={() => {}}
+      namespaces={over.namespaces ?? QUDTISH}
+      otherNamespaces={over.other ?? { namespaces: 7, count: 9 }}
+      filters={{ ...NO_FILTERS, ...over.filters }}
+      {...spies}
+    />,
+  );
+  return spies;
+}
+
+function namespaceButtons(): HTMLButtonElement[] {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>("button.legend-ns-row"));
+}
+
+describe("Legend namespace rows (graph-filters 5.3, AC-9, AC-10)", () => {
+  it("draws one button per listed namespace and one for Other, under its heading", () => {
+    renderFiltered();
+    expect(screen.getByText("Namespaces — click to show/hide")).toBeTruthy();
+    const rows = namespaceButtons();
+    expect(rows.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "unit:, 2,932",
+      "quantitykind:, 1,224",
+      `${QUDTISH[2].name}, 2`,
+      "Other (7 namespaces), 9",
+    ]);
+    // Buttons, so Tab reaches them and Enter and Space press them: the
+    // platform's, asserted by the element type (see this file's header).
+    for (const row of rows) expect(row.tagName).toBe("BUTTON");
+  });
+
+  it("states the visible name and count as the accessible name, nothing else", () => {
+    renderFiltered();
+    for (const row of namespaceButtons()) {
+      const label = row.querySelector(".legend-label")!.textContent;
+      const count = row.querySelector(".legend-count")!.textContent;
+      expect(row.getAttribute("aria-label")).toBe(`${label}, ${count}`);
+    }
+  });
+
+  it("puts the full address in the title only when the name is a prefix", () => {
+    renderFiltered();
+    const [unit, , long] = namespaceButtons();
+    expect(unit.getAttribute("title")).toBe("http://qudt.org/vocab/unit/");
+    expect(long.hasAttribute("title")).toBe(false);
+  });
+
+  it("presses: aria-pressed and the off style both change, and the handler gets the address", () => {
+    const spies = renderFiltered({
+      filters: { hiddenNs: new Set(["http://qudt.org/vocab/unit/"]), hideOther: true },
+    });
+    const [unit, kinds, , other] = namespaceButtons();
+    expect(unit.getAttribute("aria-pressed")).toBe("true");
+    expect(unit.classList.contains("off")).toBe(true);
+    expect(kinds.getAttribute("aria-pressed")).toBe("false");
+    expect(kinds.classList.contains("off")).toBe(false);
+    expect(other.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(kinds);
+    expect(spies.onToggleNamespace).toHaveBeenCalledWith("http://qudt.org/vocab/quantitykind/");
+    fireEvent.click(other);
+    expect(spies.onToggleOther).toHaveBeenCalledTimes(1);
+  });
+
+  it("never cuts a long address: no ellipsis on the row, and it may wrap anywhere", () => {
+    expect(STYLESHEET.length).toBeGreaterThan(1000); // the file loaded (test: { css: true })
+    const rules = STYLESHEET.match(/\.legend-ns-row[^{]*\{[^}]*\}/g) ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(rule).not.toMatch(/text-overflow|ellipsis|white-space:\s*nowrap/);
+    }
+    expect(rules.join("\n")).toMatch(/overflow-wrap:\s*anywhere/);
+    const label = STYLESHEET.match(/\.legend-label\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(label).not.toMatch(/ellipsis|nowrap/);
+  });
+
+  it("shows no namespace rows for one namespace and no Other (AC-10)", () => {
+    renderFiltered({ namespaces: [QUDTISH[0]], other: { namespaces: 0, count: 0 } });
+    expect(namespaceButtons()).toHaveLength(0);
+    expect(screen.queryByText("Namespaces — click to show/hide")).toBeNull();
+    // Fewest connections is always there.
+    expect(screen.getByLabelText("Fewest connections")).toBeTruthy();
+  });
+
+  it("shows the rows when one namespace has strays in Other", () => {
+    renderFiltered({ namespaces: [QUDTISH[0]], other: { namespaces: 1, count: 1 } });
+    expect(namespaceButtons().map((b) => b.getAttribute("aria-label"))).toEqual([
+      "unit:, 2,932",
+      "Other (1 namespace), 1",
+    ]);
+  });
+
+  it("Fewest connections is a labelled select with the five values (AC-10)", () => {
+    const spies = renderFiltered({ filters: { minDegree: 3 } });
+    const select = screen.getByLabelText("Fewest connections") as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(document.querySelector(`label[for="${select.id}"]`)?.textContent).toBe("Fewest connections");
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      "Any",
+      "2 or more",
+      "3 or more",
+      "5 or more",
+      "10 or more",
+    ]);
+    expect(select.value).toBe("3");
+    fireEvent.change(select, { target: { value: "10" } });
+    expect(spies.onMinDegree).toHaveBeenCalledWith(10);
+  });
+});
+
+describe("Legend rule lines (graph-filters 5.3 item 10a, AC-17)", () => {
+  const KINDS = ["disjointWith", "domain", "rule", "subClassOf"];
+
+  it("the rule row is a button named rule lines; every other relation row stays text", () => {
+    const spies = renderFiltered({ edgeKinds: KINDS });
+    const button = screen.getByRole("button", { name: "rule lines" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.closest("li")).not.toBeNull();
+    const items = screen.getAllByRole("listitem");
+    expect(items).toHaveLength(4);
+    expect(items.filter((li) => li.querySelector("button"))).toHaveLength(1);
+    fireEvent.click(button);
+    expect(spies.onToggleRuleLines).toHaveBeenCalledTimes(1);
+  });
+
+  it("pressed, it says so by aria-pressed and the off style", () => {
+    renderFiltered({ edgeKinds: KINDS, filters: { hideRuleLines: true } });
+    const button = screen.getByRole("button", { name: "rule lines" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.classList.contains("off")).toBe(true);
+  });
+
+  it("is absent when the graph draws no rule line", () => {
+    renderFiltered({ edgeKinds: ["disjointWith", "domain"] });
+    expect(screen.queryByRole("button", { name: "rule lines" })).toBeNull();
+  });
+});
