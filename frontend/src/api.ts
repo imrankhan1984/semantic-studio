@@ -60,6 +60,7 @@ EXPECTED OUTPUT
 */
 
 import type { QueryState } from "./sparql/types";
+import type { GraphFilters } from "./explore/graphFilters";
 import type {
   AlreadyDefined,
   StandardTermDetail,
@@ -448,9 +449,27 @@ export function deleteOntology(id: string): Promise<OntologyDeletion> {
  * number in a second place and make SEMANTIC_STUDIO_GRAPH_NODE_BUDGET do
  * nothing, which is the setting the whole choice of default relies on.
  * Callers pass a limit only once the user has asked for more.
+ *
+ * The filters (graph-filters 5.4, D-138) go only when one is on, so a graph
+ * with none asks exactly as it did before (AC-8): `hideNs` once per hidden
+ * namespace, `hideOther`, `minDegree`. Rule lines are hidden in the browser
+ * and never sent.
  */
-export function getGraph(id: string, limit?: number, imports = false): Promise<VizGraph> {
-  const query = limit === undefined ? "" : `?limit=${limit}`;
+export function getGraph(
+  id: string,
+  limit?: number,
+  imports = false,
+  filters?: Pick<GraphFilters, "hiddenNs" | "hideOther" | "minDegree">,
+): Promise<VizGraph> {
+  const params = new URLSearchParams();
+  if (limit !== undefined) params.set("limit", String(limit));
+  if (filters) {
+    for (const ns of [...filters.hiddenNs].sort()) params.append("hideNs", ns);
+    if (filters.hideOther) params.set("hideOther", "true");
+    if (filters.minDegree > 0) params.set("minDegree", String(filters.minDegree));
+  }
+  const text = params.toString();
+  const query = text ? `?${text}` : "";
   return send(withLang(withImports(`/api/ontologies/${id}/graph${query}`, imports))).then((r) =>
     handle<VizGraph>(r),
   );

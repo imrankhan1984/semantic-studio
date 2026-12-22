@@ -643,12 +643,24 @@ def delete_ontology(oid: str) -> dict:
     return {"deleted": oid, "deletedQueries": removed}
 
 
+# What one /graph request may hide (graph-filters Section 14). A listed
+# namespace is one of at most 50, and Other is one flag, so 200 values is
+# room to spare; an address past 2,000 characters names nothing a person
+# pressed. The values are only compared with a set the server already holds:
+# nothing is parsed, fetched or used as a path.
+MAX_HIDDEN_NAMESPACES = 200
+MAX_NAMESPACE_CHARS = 2000
+
+
 @router.get("/{oid}/graph")
 def get_graph(
     oid: str,
     limit: Optional[int] = Query(default=None, ge=1),
     imports: bool = IMPORTS_PARAM,
     lang: Optional[str] = LANG_PARAM,
+    hide_ns: list[str] = Query(default=[], alias="hideNs"),
+    hide_other: bool = Query(default=False, alias="hideOther"),
+    min_degree: int = Query(default=0, ge=0, alias="minDegree"),
 ) -> dict:
     """GET /{oid}/graph?limit=N -> the highest-degree N nodes and their edges.
 
@@ -661,9 +673,29 @@ def get_graph(
     Over the maximum the request is clamped rather than refused, because a
     caller asking for more than the view can draw has not made an error — the
     response reports the clamped `budget` so the interface can say so.
+
+    The filters (graph-filters 5.4, D-138) are applied before the budget, so
+    Show more and Show less step through what passed them. /neighborhood and
+    /nodes take none: an explicit ask draws what was asked for (D-118).
     """
+    if len(hide_ns) > MAX_HIDDEN_NAMESPACES:
+        raise HTTPException(
+            status_code=422,
+            detail=f"At most {MAX_HIDDEN_NAMESPACES} namespaces can be hidden at once.",
+        )
+    if any(len(ns) > MAX_NAMESPACE_CHARS for ns in hide_ns):
+        raise HTTPException(
+            status_code=422,
+            detail=f"A namespace to hide is at most {MAX_NAMESPACE_CHARS} characters.",
+        )
     budget = min(settings.graph_budget() if limit is None else limit, MAX_GRAPH_NODE_BUDGET)
-    return budget_viz(_viz(_get_or_404(oid), imports, lang), budget)
+    return budget_viz(
+        _viz(_get_or_404(oid), imports, lang),
+        budget,
+        hide_ns=hide_ns,
+        hide_other=hide_other,
+        min_degree=min_degree,
+    )
 
 
 @router.get("/{oid}/neighborhood")

@@ -33,7 +33,19 @@ BASIC IDEA
     under Class (portal-foundations 5.3): it explains the graph's second class
     colour, and Class stays the one filter for both. A class's rules have
     a *rule* row when the graph draws one (explore-rules 5.2), after
-    *disjoint with*, whose colour it shares.
+    *disjoint with*, whose colour it shares. That row alone is a button
+    (graph-filters 5.3 item 10a): it hides the rule lines, in the browser,
+    and is named *rule lines* so the word says what it hides; *disjoint
+    with* beside it stays text.
+
+    The Namespaces section (graph-filters 5.3) works as the kind rows do, a
+    button per namespace with aria-pressed true when hidden, but what it
+    changes is decided on the server, before the node budget (D-138): App
+    asks for the graph again and keeps this legend mounted while it comes,
+    so focus stays on the row just pressed. A namespace's name wraps and is
+    never cut, since an address can be longer than the rail is wide. With
+    one namespace and no Other there are no rows: a filter that can only
+    hide everything is a dead control. *Fewest connections* is always there.
 
     Every lookup by kind is own-key (kindLabel, kindColor, edgeColor): a kind
     is a string from a loaded file (X-6).
@@ -44,6 +56,11 @@ INPUTS / INPUT SOURCES (props)
     - rdfsClassCount: how many of the classes are RDFS-only (graph stats).
     - edgeKinds: which relation kinds are present.
     - hiddenKinds + onToggleKind: the show/hide filter state and its setter.
+    - namespaces, otherNamespaces: the listed namespaces and Other, from the
+      graph's stats (whole-ontology, D-017).
+    - filters + onToggleNamespace / onToggleOther / onMinDegree /
+      onToggleRuleLines: graph-filters' state (explore/graphFilters.ts) and
+      its setters; App applies them.
     - inQuery: Query's legend, folded at first and remembered nowhere.
     - resultsRing: whether a query's results are ringed on the graph, for
       the *Ring: in the results* row (query-page-rework 5.2).
@@ -56,9 +73,16 @@ EXPECTED OUTPUT
 */
 
 import { Fragment, useState } from "react";
-import type { Theme } from "../types";
+import type { NamespaceCount, Theme } from "../types";
 import { PALETTES, edgeColor, kindColor, kindLabel } from "../types";
 import { own } from "../theme/kinds";
+import {
+  MIN_DEGREE_CHOICES,
+  NO_FILTERS,
+  namespaceRow,
+  otherRow,
+  type GraphFilters,
+} from "../explore/graphFilters";
 
 interface Props {
   theme: Theme;
@@ -71,7 +95,19 @@ interface Props {
   /** A query's results are ringed on the graph (query-page-rework 5.2):
    *  the legend says what the ring means while there are any. */
   resultsRing?: boolean;
+  /** The listed namespaces and Other (graph-filters 5.1). Optional, as the
+   *  many callers in tests draw no namespace rows. */
+  namespaces?: NamespaceCount[];
+  otherNamespaces?: { namespaces: number; count: number };
+  filters?: GraphFilters;
+  onToggleNamespace?: (iri: string) => void;
+  onToggleOther?: () => void;
+  onMinDegree?: (value: number) => void;
+  onToggleRuleLines?: () => void;
 }
+
+/** The select's id, for its visible <label>. One legend is mounted at a time. */
+const MIN_DEGREE_ID = "legend-min-degree";
 
 const EDGE_LABELS: Record<string, string> = {
   subClassOf: "subclass of",
@@ -139,6 +175,13 @@ export default function Legend({
   onToggleKind,
   inQuery = false,
   resultsRing = false,
+  namespaces = [],
+  otherNamespaces,
+  filters = NO_FILTERS,
+  onToggleNamespace,
+  onToggleOther,
+  onMinDegree,
+  onToggleRuleLines,
 }: Props) {
   const [collapsed, setCollapsedState] = useState(() => inQuery || startsFolded());
   const setCollapsed = (folded: boolean) => {
@@ -152,6 +195,9 @@ export default function Legend({
   };
   const kinds = Object.entries(kindCounts).sort((a, b) => b[1] - a[1]);
   const relations = relationOrder(edgeKinds);
+  const hasOther = (otherNamespaces?.namespaces ?? 0) > 0;
+  // 5.3 item 10: rows only when hiding one could leave something drawn.
+  const showNamespaces = namespaces.length >= 2 || hasOther;
   if (kinds.length === 0) return null;
   const palette = PALETTES[theme];
 
@@ -239,22 +285,90 @@ export default function Legend({
             )}
           </Fragment>
         ))}
+        {/* Below Nodes (5.3 item 6). Each row is the kind row's twin, the
+            name stated as the label so the two cannot drift; the title adds
+            the full address only where the name is a prefix. */}
+        {showNamespaces && <div className="legend-section">Namespaces — click to show/hide</div>}
+        {showNamespaces &&
+          namespaces.map((ns) => {
+            const words = namespaceRow(ns);
+            const hidden = filters.hiddenNs.has(ns.iri);
+            return (
+              <button
+                key={ns.iri}
+                className={hidden ? "legend-row legend-ns-row off" : "legend-row legend-ns-row"}
+                onClick={() => onToggleNamespace?.(ns.iri)}
+                aria-pressed={hidden}
+                aria-label={words.label}
+                title={words.title}
+              >
+                <span className="legend-label">{words.name}</span>
+                <span className="legend-count">{words.count}</span>
+              </button>
+            );
+          })}
+        {hasOther && otherNamespaces && (
+          <button
+            className={filters.hideOther ? "legend-row legend-ns-row off" : "legend-row legend-ns-row"}
+            onClick={() => onToggleOther?.()}
+            aria-pressed={filters.hideOther}
+            aria-label={otherRow(otherNamespaces).label}
+          >
+            <span className="legend-label">{otherRow(otherNamespaces).name}</span>
+            <span className="legend-count">{otherRow(otherNamespaces).count}</span>
+          </button>
+        )}
+        {/* Always shown (5.3 item 10): a one-namespace vocabulary still has
+            its strays by connection count. A native select with a visible
+            label, so its name and its keys are the platform's. */}
+        <div className="legend-min-degree">
+          <label htmlFor={MIN_DEGREE_ID}>Fewest connections</label>
+          <select
+            id={MIN_DEGREE_ID}
+            value={filters.minDegree}
+            onChange={(e) => onMinDegree?.(Number(e.target.value))}
+          >
+            {MIN_DEGREE_CHOICES.map((choice) => (
+              <option key={choice.value} value={choice.value}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
+        </div>
         {edgeKinds.length > 0 && (
           <>
             <div className="legend-section">Relations</div>
             {/* A list, not a set of controls. These rows filter nothing and
                 never have; making them buttons to match the ones above would
-                put a dozen dead stops in the tab order. */}
+                put a dozen dead stops in the tab order. The one exception is
+                *rule* (graph-filters 5.3 item 10a): hiding a class's rules
+                is a filter people asked for, so that row alone is a button,
+                inside its list item so the list stays a list. */}
             <ul className="legend-list">
-              {relations.map((kind) => (
-                <li key={kind} className="legend-row static">
-                  <span
-                    className="line"
-                    style={{ background: edgeColor(palette, kind) }}
-                  />
-                  <span className="legend-label">{own(EDGE_LABELS, kind) ?? kind}</span>
-                </li>
-              ))}
+              {relations.map((kind) =>
+                kind === "rule" ? (
+                  <li key={kind} className="legend-item">
+                    <button
+                      className={filters.hideRuleLines ? "legend-row off" : "legend-row"}
+                      onClick={() => onToggleRuleLines?.()}
+                      aria-pressed={filters.hideRuleLines}
+                      aria-label="rule lines"
+                      title="Toggle visibility"
+                    >
+                      <span className="line" style={{ background: edgeColor(palette, kind) }} />
+                      <span className="legend-label">{own(EDGE_LABELS, kind) ?? kind}</span>
+                    </button>
+                  </li>
+                ) : (
+                  <li key={kind} className="legend-row static">
+                    <span
+                      className="line"
+                      style={{ background: edgeColor(palette, kind) }}
+                    />
+                    <span className="legend-label">{own(EDGE_LABELS, kind) ?? kind}</span>
+                  </li>
+                ),
+              )}
             </ul>
           </>
         )}

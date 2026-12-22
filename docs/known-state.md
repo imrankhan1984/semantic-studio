@@ -3768,3 +3768,86 @@ EXPECTED OUTPUT
   because the file is committed LF but checked out CRLF, and the header test
   compares against `\n`; it is unrelated to this build and passes in CI on
   Linux.
+
+### Graph filters (G-3, D-138)
+
+- **The namespace and connection-count filters run on the server, before the
+  node budget.** A browser filter over what was drawn could never reach what
+  the budget left out: measured on QUDT, hiding `unit:` in the browser left
+  919 of the 2,000 drawn and never reached the 486 quantity kinds the budget
+  had cut; on the server 2,912 entities pass and the budget draws the 2,000
+  most connected of them. `budget_viz` takes `hide_ns`, `hide_other` and
+  `min_degree`, drops what fails them, then ranks and cuts, with one pass over
+  the lines for both ends. `test_hidden_namespace_dropped_before_the_cut` and
+  `test_hidden_namespace_on_qudt` go red when the filter is moved after the cut.
+- **The namespace is worked out once per viz build and kept beside the nodes,
+  never on them.** `namespace_index` runs inside `build_viz_graph` (about 11
+  ms over 40,000 nodes) and is stored as `viz["namespaces"]`: an id-to-namespace
+  map, the listed namespaces and Other. Splitting per request, with the lines
+  filtered twice, measured 50 to 81 ms; the lean cut is 16 to 30 ms, inside
+  the existing 50 ms. It is not in `stats` either, because `store.add` writes
+  `viz["stats"]` into the metadata file. The only new bytes on the wire are
+  `stats.namespaces`, `stats.otherNamespaces` and `stats.filteredTotal`;
+  `test_no_filter_response_unchanged` compares the unfiltered body with the
+  pre-G-3 cut and checks no node has a namespace field.
+- **The budget's order is kept with the build too (`viz["ranked"]`).** The
+  first version sorted what passed on every request, as the cut always had,
+  and on this machine the filtered cut over eight namespaces at 20,000 read
+  50.6 ms, at the limit. `rank_nodes` now sorts once in `build_viz_graph`
+  (under 1 ms on 5,000 nodes) and every request slices the ranking. That also
+  halved the unfiltered cut (6.6 to 4.2 ms at 2,000 over 40,000 nodes). The
+  ranking holds the same dicts as `nodes`, and `budget_viz` ranks again if the
+  two lengths differ, so a viz built by hand or grown later is never cut by a
+  stale order. An unknown namespace is dropped before the filter decides it is
+  on, so a request naming only unknown ones answers exactly the unfiltered
+  graph.
+- **A namespace is the address up to its last `#` or `/`.** It is a string
+  split and parses nothing, so a malformed address still has one. Its name is
+  the graph's bound prefix for exactly that address, from
+  `namespace_manager.namespaces()`, which a `MergedView` answers too; the
+  empty prefix shows the address. rdflib binds its default prefixes in every
+  graph, so a namespace such as FOAF's can be named `foaf:` without the file
+  declaring it. That is a display name only, and nothing is matched by it.
+- **Explicit asks are never filtered (D-118).** `/neighborhood` and `/nodes`
+  take no filter parameter, so an expansion, a search pick or a query's
+  results draw a hidden namespace's entity. `test_explicit_asks_unfiltered`
+  sends the filters to both routes and goes red when `/neighborhood` is
+  filtered.
+- **Rule lines are a browser filter.** A line changes neither which entities
+  pass the cut nor any degree the filter reads. GraphView's edge reducer hides
+  every edge of kind `rule` before any other check, so an expansion's rule
+  lines are hidden too, and `disjointWith` stays drawn. `serverKey` leaves
+  `hideRuleLines` out, so pressing the row makes no request; an App test goes
+  red when it is put back in.
+- **The filters are not in `graphFor`'s identity.** A filter change keeps the
+  canvas and the Legend mounted until the filtered graph arrives, so focus
+  stays on the row or the select just used. The effect's `cancelled` flag means
+  only the latest answer is applied. With no filter on, App calls `getGraph`
+  with no filter argument, so the request is byte for byte what it was before.
+  The notice speaks for `shownFilters`, the server half the graph on screen was
+  fetched with, so it never describes a graph that has not arrived yet.
+- **The notice shows while any filter is on.** This widens the [both directions]
+  rule above: `noticeShows` is `truncated || canReduce || anyFilterOn`. With a
+  filter on, "all drawn" means everything that passed (`filteredTotal`), so
+  Show more is disabled once the filtered graph is whole. Clear filters puts
+  focus on Show more (or Show less if that is the only button still usable),
+  or on the Legend's first namespace row when the notice goes away with the
+  filters.
+- **The degree a threshold reads counts rule lines.** The spec (5.2) says a
+  rule line is not counted. `build_viz_graph` has counted rules in `degree`
+  since explore-rules (D-113), deliberately, so a class with many rules ranks
+  higher in the budget. G-3 filters on `degree` as it stands, which is the
+  number that sizes the dot. The disagreement is reported in the PR, not
+  quietly changed.
+
+### A blank node in the change list (CF-15)
+
+- **A term holding a blank node is compared through its canonicalized
+  closure.** rdflib gives a blank node a new identity on every parse, so the
+  same `owl:Restriction` parsed twice is two different sets of triples, and
+  the change list used to report every such term as Changed. `changes` now
+  compares `to_canonical_graph(pinned.cbd(subject))` with the same for the
+  current graph when either side's statements hold a blank node, and compares
+  plain triple sets otherwise. Canonicalizing every term instead would cost
+  `test_budget_changes` its budget on 10,000 terms; only the terms with a
+  blank node pay for it.

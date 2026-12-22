@@ -58,7 +58,12 @@ EXPECTED OUTPUT
       list too, a project document flows through Explore, Query, Hierarchy
       and View with its revision in the fetch keys (AC-5, AC-16), and every
       way out of an edit asks first (AC-9, the close prompt, recovery and the
-      comments warning -- AC-12, AC-13).
+      comments warning -- AC-12, AC-13). And graph-filters as App holds
+      it: a filter press refetches with the filters while the graph and the
+      Legend stay up, only the latest answer counts, the filters hold across
+      Explore and Query and reset on another ontology, rule lines cost no
+      request, and Clear filters and its focus (AC-11, AC-12, AC-15 to
+      AC-18).
 ================================================================================
 */
 
@@ -316,6 +321,8 @@ vi.mock("./components/GraphView", () => ({
     queryResults,
     frameTick,
     loading,
+    hideRuleLines,
+    filteredEmpty,
   }: {
     data: unknown;
     leftRail?: React.ReactNode;
@@ -326,6 +333,8 @@ vi.mock("./components/GraphView", () => ({
     queryResults?: ReadonlySet<string>;
     frameTick?: number;
     loading?: boolean;
+    hideRuleLines?: boolean;
+    filteredEmpty?: boolean;
   }) => {
     graphRenders.count += 1;
     return (
@@ -342,6 +351,8 @@ vi.mock("./components/GraphView", () => ({
       data-results={[...(queryResults ?? [])].join(" ")}
       data-frame-tick={frameTick ?? 0}
       data-loading={loading ? "yes" : "no"}
+      data-hide-rules={hideRuleLines ? "yes" : "no"}
+      data-filtered-empty={filteredEmpty ? "yes" : "no"}
       data-expansion={expansion ? expansion.data.nodes.map((n) => n.id).join(" ") : ""}
     >
       {leftRail}
@@ -4452,5 +4463,295 @@ describe("App: a run before the graph is drawn (query-page-rework 5.2)", () => {
     await act(async () => {
       resolveGraph(TRUNCATED);
     });
+  });
+});
+
+describe("App graph filters (graph-filters G-3)", () => {
+  const UNIT = "http://qudt.org/vocab/unit/";
+  const QK = "http://qudt.org/vocab/quantitykind/";
+  const NAMESPACES = [
+    { iri: UNIT, name: "unit:", count: 2932 },
+    { iri: QK, name: "quantitykind:", count: 1224 },
+  ];
+  type Asked = { hiddenNs: ReadonlySet<string>; hideOther: boolean; minDegree: number } | undefined;
+
+  /** QUDT's shape, answered as the server would: what passed is the total
+   *  less the hidden namespaces, a threshold hides everything, the budget
+   *  cuts what passed. */
+  function answer(limit: number | undefined, asked: Asked, edges: VizGraph["edges"] = []): VizGraph {
+    const total = 5844;
+    let passed = total;
+    for (const ns of NAMESPACES) if (asked?.hiddenNs.has(ns.iri)) passed -= ns.count;
+    if (asked?.hideOther) passed -= 4;
+    if ((asked?.minDegree ?? 0) >= 10) passed = 0;
+    const budget = Math.min(limit ?? 2000, 20000);
+    const nodeCount = Math.min(budget, passed);
+    return {
+      nodes: [],
+      edges,
+      stats: {
+        nodeCount,
+        edgeCount: edges.length,
+        nodeTotal: total,
+        edgeTotal: edges.length,
+        truncated: passed > budget,
+        budget,
+        kindCounts: { class: 5000, property: 844 },
+        filteredTotal: passed,
+        namespaces: NAMESPACES,
+        otherNamespaces: { namespaces: 4, count: 4 },
+      },
+    };
+  }
+
+  function serverFilters(edges: VizGraph["edges"] = []) {
+    getGraph.mockImplementation((_id: string, limit?: number, _imports?: boolean, asked?: Asked) =>
+      Promise.resolve(answer(limit, asked, edges)),
+    );
+  }
+
+  beforeEach(() => {
+    // Explore's legend open, as a wide screen has it.
+    localStorage.setItem("semantic-studio-legend", "open");
+  });
+  afterEach(() => {
+    localStorage.removeItem("semantic-studio-legend");
+  });
+
+  const row = (name: RegExp | string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+  const unitRow = () => row("unit:, 2,932");
+  const notice = () => document.querySelector(".graph-notice")?.textContent ?? "";
+  const lastAsked = () => getGraph.mock.calls[getGraph.mock.calls.length - 1];
+
+  it("a namespace press refetches with hideNs while the graph and the Legend stay, and focus stays (AC-11)", async () => {
+    serverFilters();
+    await renderAppOpened();
+    expect(lastAsked()).toEqual(["o1", undefined, false]);
+
+    let land!: (g: VizGraph) => void;
+    getGraph.mockImplementationOnce(() => new Promise<VizGraph>((resolve) => (land = resolve)));
+    const pressed = unitRow();
+    pressed.focus();
+    await act(async () => {
+      fireEvent.click(pressed);
+    });
+    // On its way: the canvas still holds a graph and the row its focus.
+    expect(screen.getByTestId("graph").getAttribute("data-has-graph")).toBe("yes");
+    expect(document.activeElement).toBe(pressed);
+    const [, , , asked] = lastAsked();
+    expect([...asked.hiddenNs]).toEqual([UNIT]);
+    expect(asked.minDegree).toBe(0);
+
+    await act(async () => {
+      land(answer(undefined, asked));
+    });
+    expect(unitRow()).toBe(pressed);
+    expect(document.activeElement).toBe(pressed);
+    expect(pressed.getAttribute("aria-pressed")).toBe("true");
+    expect(notice()).toContain(
+      "Filters hide 2,932 of 5,844 entities. Showing the 2,000 most connected of the other 2,912.",
+    );
+  });
+
+  it("a filter change clears expansions with the G-8 sentence (AC-11)", async () => {
+    serverFilters();
+    getNeighborhood.mockResolvedValue({
+      ...answer(undefined, undefined),
+      nodes: [
+        { id: "http://x/issuedBy", label: "is issued by", kind: "objectProperty", degree: 9 },
+        { id: "http://x/Bond", label: "Bond", kind: "class", degree: 12 },
+      ],
+      stats: { ...answer(undefined, undefined).stats, neighborTotal: 1, center: "http://x/issuedBy" },
+    });
+    await renderAppOpened();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "fake node" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /show its connections/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "fake merge" }));
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Fewest connections"), { target: { value: "3" } });
+    });
+    expect(lastAsked()[3].minDegree).toBe(3);
+    expect(notice()).toContain("2 expanded entities were cleared");
+  });
+
+  it("two presses in quick succession apply only the second answer (AC-12)", async () => {
+    serverFilters();
+    await renderAppOpened();
+    const lands: Array<(g: VizGraph) => void> = [];
+    const asks: Asked[] = [];
+    getGraph.mockImplementation((_id: string, _limit?: number, _imports?: boolean, asked?: Asked) => {
+      asks.push(asked);
+      return new Promise<VizGraph>((resolve) => lands.push((g) => resolve(g)));
+    });
+    await act(async () => {
+      fireEvent.click(unitRow());
+    });
+    await act(async () => {
+      fireEvent.click(row("quantitykind:, 1,224"));
+    });
+    expect(lands).toHaveLength(2);
+    // The second answer first, then the first one, late.
+    await act(async () => {
+      lands[1](answer(undefined, asks[1]));
+    });
+    await act(async () => {
+      lands[0](answer(undefined, asks[0]));
+    });
+    expect(notice()).toContain("Filters hide 4,156 of 5,844 entities.");
+    expect(notice()).not.toContain("Filters hide 2,932");
+  });
+
+  it("the filters hold across Explore and Query and reset on another ontology (AC-12, AC-18)", async () => {
+    listOntologies.mockResolvedValue([SUMMARY, { ...SUMMARY, id: "o2", name: "FOAF" }]);
+    serverFilters([{ source: "http://x/A", target: "http://x/B", kind: "rule", label: "" }]);
+    await renderAppOpened();
+    await act(async () => {
+      fireEvent.click(unitRow());
+    });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Fewest connections"), { target: { value: "3" } });
+    });
+    await act(async () => {
+      fireEvent.click(row("rule lines"));
+    });
+    const calls = getGraph.mock.calls.length;
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("tab", { name: "Query" }));
+    });
+    // Query's legend starts folded; open, it shows the same filters.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Legend and filters" }));
+    });
+    expect(unitRow().getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByLabelText("Fewest connections") as HTMLSelectElement).value).toBe("3");
+    expect(row("rule lines").getAttribute("aria-pressed")).toBe("true");
+    expect(notice()).toContain("Rule lines are hidden.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("tab", { name: "Explore" }));
+    });
+    expect(unitRow().getAttribute("aria-pressed")).toBe("true");
+    expect(getGraph.mock.calls.length).toBe(calls);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("tab", { name: "Home" }));
+    });
+    await act(async () => {
+      fireEvent.click(cardVerb("Explore", "FOAF"));
+    });
+    // Asked for with no filter at all, and the Legend says so.
+    expect(lastAsked()).toEqual(["o2", undefined, false]);
+    expect(unitRow().getAttribute("aria-pressed")).toBe("false");
+    expect((screen.getByLabelText("Fewest connections") as HTMLSelectElement).value).toBe("0");
+    expect(row("rule lines").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("graph").getAttribute("data-hide-rules")).toBe("no");
+  });
+
+  it("rule lines are hidden with no graph request, and drawn again (AC-17)", async () => {
+    serverFilters([{ source: "http://x/A", target: "http://x/B", kind: "rule", label: "" }]);
+    await renderAppOpened();
+    const calls = getGraph.mock.calls.length;
+    await act(async () => {
+      fireEvent.click(row("rule lines"));
+    });
+    expect(screen.getByTestId("graph").getAttribute("data-hide-rules")).toBe("yes");
+    expect(row("rule lines").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      fireEvent.click(row("rule lines"));
+    });
+    expect(screen.getByTestId("graph").getAttribute("data-hide-rules")).toBe("no");
+    expect(getGraph.mock.calls.length).toBe(calls);
+  });
+
+  it("Clear filters shows everything, leaves the kind rows, and focuses Show more (AC-15)", async () => {
+    serverFilters();
+    await renderAppOpened();
+    await act(async () => {
+      fireEvent.click(row("Property, 844"));
+    });
+    await act(async () => {
+      fireEvent.click(unitRow());
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    });
+    expect(lastAsked()).toEqual(["o1", undefined, false]);
+    expect(unitRow().getAttribute("aria-pressed")).toBe("false");
+    expect(row("Property, 844").getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /show more/i }));
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("when the notice goes with the filters, focus goes to the first namespace row (AC-15, AC-18)", async () => {
+    // A small graph: the bar is up only because rule lines are hidden.
+    getGraph.mockImplementation(() =>
+      Promise.resolve({
+        ...answer(undefined, undefined, [{ source: "http://x/A", target: "http://x/B", kind: "rule", label: "" }]),
+        stats: { ...answer(undefined, undefined).stats, nodeCount: 300, nodeTotal: 300, filteredTotal: 300, truncated: false },
+      }),
+    );
+    await renderAppOpened();
+    const calls = getGraph.mock.calls.length;
+    await act(async () => {
+      fireEvent.click(row("rule lines"));
+    });
+    expect(notice()).toContain("Rule lines are hidden.");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    });
+    expect(document.querySelector(".graph-notice")).toBeNull();
+    expect(screen.getByTestId("graph").getAttribute("data-hide-rules")).toBe("no");
+    expect(document.activeElement).toBe(unitRow());
+    expect(getGraph.mock.calls.length).toBe(calls);
+  });
+
+  it("when nothing passes, the canvas is told so (AC-16)", async () => {
+    serverFilters();
+    await renderAppOpened();
+    expect(screen.getByTestId("graph").getAttribute("data-filtered-empty")).toBe("no");
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Fewest connections"), { target: { value: "10" } });
+    });
+    expect(screen.getByTestId("graph").getAttribute("data-filtered-empty")).toBe("yes");
+    expect(notice()).toContain("Filters hide all 5,844 entities.");
+  });
+});
+
+describe("App graph filters: an explicit ask over an empty filtered graph (code review)", () => {
+  it("the canvas stops saying nothing matches once an expansion draws an entity", async () => {
+    localStorage.setItem("semantic-studio-legend", "open");
+    const empty: VizGraph = {
+      nodes: [],
+      edges: [],
+      stats: { ...TRUNCATED.stats, nodeCount: 0, truncated: false, filteredTotal: 0, namespaces: [], otherNamespaces: { namespaces: 0, count: 0 } },
+    };
+    getGraph.mockResolvedValue(empty);
+    getNeighborhood.mockResolvedValue({
+      nodes: [{ id: "http://x/issuedBy", label: "is issued by", kind: "objectProperty", degree: 9 }],
+      edges: [],
+      stats: { ...empty.stats, nodeCount: 1, neighborTotal: 0, center: "http://x/issuedBy" },
+    });
+    await renderAppOpened();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Fewest connections"), { target: { value: "10" } });
+    });
+    expect(screen.getByTestId("graph").getAttribute("data-filtered-empty")).toBe("yes");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "fake node" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /show its connections/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "fake merge" }));
+    });
+    expect(screen.getByTestId("graph").getAttribute("data-filtered-empty")).toBe("no");
+    localStorage.removeItem("semantic-studio-legend");
   });
 });

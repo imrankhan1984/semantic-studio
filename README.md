@@ -58,7 +58,10 @@ them by clicking, without writing SPARQL by hand.
   a result zooms the camera to the node.
 - **Legend & filters**: color-coded node kinds (classes, object/datatype/
   annotation properties, SKOS concepts, schemes, individuals…) and relation
-  types; click a kind to show/hide it.
+  types; click a kind to show/hide it. Below the kinds, a row per namespace
+  (`unit:`, `quantitykind:`…) hides that namespace, *Fewest connections* hides
+  the entities with fewer links than you choose, and the *rule* row hides the
+  lines a class's rules draw. See [Filtering the graph](#filtering-the-graph).
 - **Visual SPARQL query builder** (*Query* mode): build queries by clicking
   the graph — no SPARQL typing required. See
   [Building queries visually](#building-queries-visually).
@@ -388,6 +391,18 @@ controls below with it. Nothing is hidden silently.
 - The legend counts the **whole** ontology, not just what is drawn, so its
   numbers will be larger than what you can see. That is deliberate: it describes
   the file, not the canvas.
+
+### Filtering the graph
+
+The legend's *Namespaces* rows and *Fewest connections* are applied by the
+server **before** the budget. Hide QUDT's 2,932 `unit:` entities and the 2,000
+drawn are the most connected of the 2,912 that remain, so the quantity kinds the
+budget used to leave out are now drawn. *Show more* and *Show less* step through
+what passed the filters. While any filter is on, the notice says how many
+entities the filters hide and offers **Clear filters**. Expanding an entity,
+picking a search result and drawing a query's results always draw what you
+asked for, whatever is hidden. The filters last while the ontology is open and
+reset when you open another one.
 
 Raise *Items drawn when a graph opens* in Settings → Limits (or
 `SEMANTIC_STUDIO_GRAPH_NODE_BUDGET`) if your machine copes with more.

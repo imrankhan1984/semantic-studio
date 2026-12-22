@@ -1574,6 +1574,31 @@ button.legend-row:hover {
   color: var(--text-dim);
 }
 
+/* A namespace's name wraps and is never cut (graph-filters 5.3 item 7): an
+   address has no spaces and is often wider than the rail, and an ellipsis
+   would hide the one part that tells two addresses apart. The count keeps
+   to the first line. */
+.legend-ns-row {
+  align-items: flex-start;
+}
+
+.legend-ns-row .legend-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Fewest connections: a visible label over a native select, full width. */
+.legend-min-degree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 2px;
+}
+
+.legend-min-degree select {
+  width: 100%;
+}
+
 /* --- search ---------------------------------------------------------- */
 
 .search-box {

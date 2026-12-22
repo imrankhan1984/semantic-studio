@@ -30,7 +30,7 @@ BASIC IDEA
 INPUTS / INPUT SOURCES
     - An rdflib.Graph produced by store.parse_rdf (build_viz_graph, node_details).
     - The pre-built viz dict for label/IRI search (search_nodes), for the node
-      budget (budget_viz), for one entity's neighbourhood (neighborhood_viz)
+      budget and the filters (budget_viz), for one entity's neighbourhood (neighborhood_viz)
       and for the entities a query's results name (nodes_viz).
     - A specific entity IRI for the detail panel (node_details) and for the
       centre of a neighbourhood (neighborhood_viz).
@@ -42,8 +42,16 @@ EXPECTED OUTPUT
       `kind`, which stays "class": a colour, not a kind. A `rule` edge
       carries `rule` (its form, kind, count and labels) and `key`
       (axioms.key_json), as the canvas's rule edge does.
-    - budget_viz -> the same shape reduced to the highest-degree nodes, with
-      the true totals and a truncation flag added to stats.
+    - budget_viz -> the same shape reduced to the highest-degree nodes that
+      pass the namespace and connection-count filters (graph-filters, D-138:
+      applied before the cut), with the true totals, the filtered total, the
+      truncation flag and the Legend's namespace list added to stats.
+    - namespace_index -> every node's namespace (its address up to the last
+      `#` or `/`) and the listed namespaces with their counts, built once
+      with the viz and cached beside its nodes under `namespaces`, never on
+      a node: the browser never reads it, and stats is written to metadata.
+      rank_nodes -> the budget's order, kept beside them as `ranked`, so a
+      request slices it rather than sorting 40,000 nodes again.
     - build_card_sketch -> a twenty-node thumbnail of the same ranking, small
       enough to live in the metadata file so the home screen can draw an
       ontology without parsing it.
@@ -531,6 +539,16 @@ def build_viz_graph(graph: Graph, langs: Optional[Sequence[str]] = None) -> dict
     return {
         "nodes": nodes,
         "edges": edge_list,
+        # Beside nodes, never inside them or in stats (graph-filters Section
+        # 10): stats is written into the metadata file at ingest, and a field
+        # on 2,000 nodes would grow every graph response for a value the
+        # browser never reads. budget_viz copies out only the summary.
+        "namespaces": namespace_index(nodes, _bindings(graph)),
+        # The budget's order, worked out once with the build for the same
+        # reason: every /graph request used to sort 40,000 nodes again, and
+        # with a filter on top that put the cut at the 50 ms limit (G-3).
+        # The same dicts as `nodes`, so a mark added later is seen here too.
+        "ranked": rank_nodes(nodes),
         "stats": {
             "nodeCount": len(nodes),
             "edgeCount": len(edge_list),
@@ -547,33 +565,140 @@ def build_viz_graph(graph: Graph, langs: Optional[Sequence[str]] = None) -> dict
 # --- node budget ------------------------------------------------------------
 
 
-def budget_viz(viz: dict, limit: int) -> dict:
-    """The `limit` highest-degree nodes of a built viz graph, plus the edges
-    among them. Ties broken by node id so the result is deterministic.
-    Returns the same shape as build_viz_graph with four extra stats fields.
+# The namespace list's bounds (graph-filters 5.1 item 3): a namespace with one
+# entity is a stray (a web page named by rdfs:seeAlso, the ontology's own
+# address) and goes to Other with the rest; past fifty rows the Legend stops
+# being a list anyone reads.
+NAMESPACE_LIST_FLOOR = 2
+NAMESPACE_LIST_MAX = 50
+
+
+def namespace_of(iri: str) -> str:
+    """An address up to and including its last `#` or `/` (graph-filters 5.1
+    item 1); an address with neither is its own namespace.
+
+    The split a person sees in a prefixed name, done on the string: nothing
+    is parsed, so a malformed address still lands somewhere and costs nothing.
+    """
+    cut = max(iri.rfind("#"), iri.rfind("/"))
+    return iri if cut < 0 else iri[: cut + 1]
+
+
+def _bindings(graph) -> dict[str, str]:
+    """Namespace address -> its declared prefix, the empty prefix left out
+    (5.1 item 2: `@prefix : <…>` shows the address). A MergedView carries a
+    namespace manager of its own, so both shapes answer the same way."""
+    held: dict[str, str] = {}
+    for prefix, namespace in graph.namespace_manager.namespaces():
+        if prefix:
+            held.setdefault(str(namespace), prefix)
+    return held
+
+
+def namespace_index(nodes: list[dict], bindings: dict[str, str]) -> dict:
+    """Every node's namespace and the Legend's list, worked out once per
+    graph build and cached with the viz (graph-filters Section 10).
+
+    Measured on the 40,000-node fixture: splitting per request instead, with
+    the lines filtered twice, cost 50 to 81 ms a request; this costs about
+    11 ms once, and the filter afterwards is a dictionary lookup per node.
+    The counts are the whole graph's, never what a budget drew (D-017).
+    """
+    of: dict[str, str] = {}
+    counts: dict[str, int] = defaultdict(int)
+    for node in nodes:
+        ns = namespace_of(node["id"])
+        of[node["id"]] = ns
+        counts[ns] += 1
+    ranked = sorted(
+        (item for item in counts.items() if item[1] >= NAMESPACE_LIST_FLOOR),
+        key=lambda item: (-item[1], item[0]),
+    )[:NAMESPACE_LIST_MAX]
+    listed = [
+        {"iri": ns, "name": f"{bindings[ns]}:" if ns in bindings else ns, "count": count}
+        for ns, count in ranked
+    ]
+    shown = {entry["iri"] for entry in listed}
+    other = frozenset(ns for ns in counts if ns not in shown)
+    return {
+        "of": of,
+        "all": frozenset(counts),
+        "listed": listed,
+        "other": other,
+        "otherCount": sum(counts[ns] for ns in other),
+    }
+
+
+def rank_nodes(nodes: list[dict]) -> list[dict]:
+    """Descending degree, then ascending id: the budget's order.
+
+    The id tiebreak is not cosmetic: without it two calls can return
+    different node sets for the same ontology, and the view would shuffle for
+    no visible reason.
+    """
+    return sorted(nodes, key=lambda n: (-n["degree"], n["id"]))
+
+
+def budget_viz(
+    viz: dict,
+    limit: int,
+    hide_ns: Sequence[str] = (),
+    hide_other: bool = False,
+    min_degree: int = 0,
+) -> dict:
+    """The `limit` highest-degree nodes of a built viz graph that pass the
+    filters, plus the edges among them. Ties broken by node id so the result
+    is deterministic. Returns the same shape as build_viz_graph with the
+    totals, the truncation flag and the namespace list added to stats.
 
     This is a pure function over an already-built viz dict and never touches
     the rdflib graph. build_viz_graph keeps producing the *complete* graph,
     because search, the ontology summary and the cache all depend on it; the
     budget is applied on top, per request. Measured at 3 ms over 40,000 nodes,
     which is why there is no second cache to invalidate. See D-018.
+
+    The filters (graph-filters 5.4, D-138) run BEFORE the cut, so the budget
+    draws the most connected of what passed: in the browser, hiding QUDT's
+    `unit:` left 919 of 2,000 drawn and never reached the quantity kinds the
+    budget had cut. A namespace not in this graph is ignored, never an error:
+    the values are only compared with a set already computed.
     """
     nodes = viz["nodes"]
     edges = viz["edges"]
+    index = viz.get("namespaces") or namespace_index(nodes, {})
+    # A viz built by hand (a test's) has no ranking kept, and one whose
+    # node list grew after the build would hold a stale one: rank it here.
+    ranked = viz.get("ranked")
+    if ranked is None or len(ranked) != len(nodes):
+        ranked = rank_nodes(nodes)
     node_total = len(nodes)
     edge_total = len(edges)
-    truncated = node_total > limit
 
-    if truncated:
-        # Descending degree, then ascending id. The id tiebreak is not
-        # cosmetic: without it two calls can return different node sets for
-        # the same ontology, and the view would shuffle for no visible reason.
-        ranked = sorted(nodes, key=lambda n: (-n["degree"], n["id"]))
-        kept_nodes = ranked[:limit]
+    # Only namespaces this graph holds: one it does not is ignored, so the
+    # answer is the unfiltered one, byte for byte (AC-6).
+    hidden = set(hide_ns) & index["all"]
+    if hide_other:
+        hidden |= index["other"]
+    filtering = bool(hidden) or min_degree > 0
+    if filtering:
+        # Over the kept ranking, so what passed is already in the budget's
+        # order and the cut is a slice.
+        of = index["of"]
+        passed = [
+            n for n in ranked if n["degree"] >= min_degree and of[n["id"]] not in hidden
+        ]
+    else:
+        passed = ranked
+    filtered_total = len(passed)
+    truncated = filtered_total > limit
+
+    if truncated or filtering:
+        kept_nodes = passed[:limit]
         kept_ids = {n["id"] for n in kept_nodes}
-        # Both ends must survive. A retained node whose every neighbour was
-        # dropped is drawn unconnected, which is correct: it is a real entity
-        # that happens to have no retained neighbour.
+        # Both ends must survive, in one pass over the lines whatever dropped
+        # the node, the filter or the budget. A retained node whose every
+        # neighbour was dropped is drawn unconnected, which is correct: it is
+        # a real entity that happens to have no retained neighbour.
         kept_edges = [
             e for e in edges if e["source"] in kept_ids and e["target"] in kept_ids
         ]
@@ -592,6 +717,9 @@ def budget_viz(viz: dict, limit: int) -> dict:
             "edgeCount": len(kept_edges),
             "nodeTotal": node_total,
             "edgeTotal": edge_total,
+            # Entities that passed the filters, before the budget: what the
+            # notice's "the other 1,932" counts (graph-filters 5.5).
+            "filteredTotal": filtered_total,
             "truncated": truncated,
             "budget": limit,
             # Deliberately the WHOLE ontology, not the drawn subset. The legend
@@ -601,6 +729,13 @@ def budget_viz(viz: dict, limit: int) -> dict:
             # composition. This will read as a bug. It is not. See D-017.
             "kindCounts": dict(viz["stats"]["kindCounts"]),
             "rdfsClassCount": viz["stats"].get("rdfsClassCount", 0),
+            # Whole-ontology too, and unchanged by the filters, so a hidden
+            # namespace keeps its row to be shown again.
+            "namespaces": [dict(entry) for entry in index["listed"]],
+            "otherNamespaces": {
+                "namespaces": len(index["other"]),
+                "count": index["otherCount"],
+            },
         },
     }
 

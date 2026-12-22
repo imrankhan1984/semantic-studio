@@ -50,6 +50,16 @@ BASIC IDEA
     a ✕ used to hide it for the rest of the session and take both controls with
     it, which is defect D-2.
 
+    The graph's filters (graph-filters G-3, D-138) are held here too, one
+    state per active ontology, reset with the kind rows and stored nowhere.
+    A hidden namespace or a connection threshold is a new /graph request,
+    since the server applies them before the budget; they are deliberately
+    not part of the identity that blanks the canvas (`graphFor`), so the
+    graph and the Legend stay up while the filtered one comes and focus stays
+    on the row or select just used. Hidden rule lines cost no request. Clear
+    filters puts focus on the notice's Show more, or on the first namespace
+    row when the notice goes with the filters.
+
     The main area opens with a skip link, hidden until it takes focus. The graph
     itself is a WebGL canvas with nothing in the accessibility tree to navigate,
     so the keyboard route through an ontology is the panel beside it — the
@@ -224,7 +234,14 @@ import ReasoningPanel, { ReasonControls } from "./components/ReasoningPanel";
 import { kindShownNotice, showToolsBody, showToolsTitle } from "./modeling/sentences";
 import { marksShown } from "./reasoning/reasonSentences";
 import ExploreStart from "./components/ExploreStart";
-import GraphNotice from "./components/GraphNotice";
+import GraphNotice, { noticeShows } from "./components/GraphNotice";
+import {
+  NO_FILTERS,
+  serverFiltersOn,
+  serverKey,
+  toggled,
+  type GraphFilters,
+} from "./explore/graphFilters";
 import GraphView from "./components/GraphView";
 import HierarchyView from "./components/HierarchyView";
 import CreateForm from "./components/CreateForm";
@@ -474,6 +491,14 @@ export default function App() {
   const [focusTick, setFocusTick] = useState(0);                          // bump to re-centre camera
   const [focusPanel, setFocusPanel] = useState(false);                    // panel takes focus?
   const [hiddenKinds, setHiddenKinds] = useState<Set<string>>(new Set()); // legend filters
+  // The graph filters (graph-filters 5.3): what the person chose, and the
+  // server half the graph on screen was fetched with. The notice and the
+  // empty state speak for the second, so a sentence never describes a graph
+  // still on its way.
+  const [graphFilters, setGraphFilters] = useState<GraphFilters>(NO_FILTERS);
+  const [shownFilters, setShownFilters] = useState<GraphFilters>(NO_FILTERS);
+  const graphFiltersRef = useRef(graphFilters);
+  graphFiltersRef.current = graphFilters;
   const [dialogOpen, setDialogOpen] = useState(false);                    // Load dialog open?
   const [dialogTab, setDialogTab] = useState<LoadTab>("file");
   // The tree's Examples section asked for an import: the Data tab opens with
@@ -530,12 +555,21 @@ export default function App() {
   // the server's default, and a second copy of the number in the client would
   // silently ignore it.
   const [defaultBudget, setDefaultBudget] = useState<number | null>(null);
+  const defaultBudgetRef = useRef(defaultBudget);
+  defaultBudgetRef.current = defaultBudget;
   // Which budget control was pressed, handed to the notice once the new graph
   // arrives so focus can go back to the pair. Two halves, because the press and
   // the arrival are far apart: the ref carries the intent across the request,
   // and the state is what the remounted notice actually reads.
   const pendingBudgetPress = useRef<"more" | "less" | null>(null);
-  const [budgetPress, setBudgetPress] = useState<"more" | "less" | null>(null);
+  const [budgetPress, setBudgetPress] = useState<"more" | "less" | "clear" | null>(null);
+  // A filter change refetches like a budget press and clears expansions the
+  // same way, so it says so in the G-8 sentence too (5.4 item 13).
+  const pendingFilterChange = useRef(false);
+  // Clear filters waiting for its graph, to move focus once it is drawn;
+  // the tick asks the Legend's first namespace row for focus (5.5 item 19).
+  const pendingClear = useRef(false);
+  const [nsRowFocusTick, setNsRowFocusTick] = useState(0);
   // The expansion trio. `expansion` is handed to GraphView to merge and carries
   // a token, because two expansions of the same entity are two merges and a
   // prop that compared equal would collapse them into one. `expanded` is what
@@ -961,6 +995,10 @@ export default function App() {
     setSelected(null);
     setFocusPanel(false);
     setHiddenKinds(new Set());
+    setGraphFilters(NO_FILTERS);
+    setShownFilters(NO_FILTERS);
+    pendingFilterChange.current = false;
+    pendingClear.current = false;
     setSourceTarget(null);
     setImportsCount(null);
   }
@@ -987,17 +1025,29 @@ export default function App() {
     // on an ontology switch, which is the one clearing that must stay silent.
     // Read from a ref so this effect keeps its [activeId, graphBudget] keys and
     // still sees the current count. GraphNotice appends the sentence.
-    setClearedExpansions(pendingBudgetPress.current ? expandedRef.current.nodes.size : 0);
+    setClearedExpansions(
+      pendingBudgetPress.current || pendingFilterChange.current ? expandedRef.current.nodes.size : 0,
+    );
+    pendingFilterChange.current = false;
     setExpansion(null);
     setExpanded(NOTHING_EXPANDED);
     setExpandingIri(null);
     if (!activeId) return;
     setLoadingGraph(true);
     let cancelled = false;
-    getGraph(activeId, graphBudget ?? undefined, includeImports)
+    // Read from the ref: the effect is keyed on the filters' serverKey, so it
+    // runs when they change, and the ref holds them as of this render.
+    const asked = graphFiltersRef.current;
+    // No filter argument at all while none is on: the request is the one
+    // made before the filters existed (AC-8).
+    (serverFiltersOn(asked)
+      ? getGraph(activeId, graphBudget ?? undefined, includeImports, asked)
+      : getGraph(activeId, graphBudget ?? undefined, includeImports)
+    )
       .then((g) => {
         if (cancelled) return;
         setGraphData(g);
+        setShownFilters(asked);
         // No limit was sent, so what came back is the server's own default,
         // environment override included. That is the floor for this ontology.
         if (graphBudget === null) setDefaultBudget(g.stats.budget);
@@ -1006,6 +1056,10 @@ export default function App() {
         // old enabled states and then clear itself before the real bar mounted.
         setBudgetPress(pendingBudgetPress.current);
         pendingBudgetPress.current = null;
+        if (pendingClear.current) {
+          pendingClear.current = false;
+          focusAfterClear(g, graphBudget === null ? g.stats.budget : defaultBudgetRef.current);
+        }
       })
       .catch((e) => {
         if (cancelled) return;
@@ -1014,6 +1068,7 @@ export default function App() {
         // be consumed by whatever graph arrived next and move focus for a
         // button nobody had just pressed.
         pendingBudgetPress.current = null;
+        pendingClear.current = false;
       })
       .finally(() => !cancelled && setLoadingGraph(false));
     return () => {
@@ -1031,6 +1086,9 @@ export default function App() {
     // a change to its data snapshots too (csv-data-import 5.6).
     viewRevision,
     displayLanguage,
+    // The namespaces and the threshold, never rule lines: those are drawn
+    // or hidden in the browser and cost no request (5.3 item 10a).
+    serverKey(graphFilters),
   ]);
 
   // The query panel says what a query runs over, which needs the number of
@@ -1759,6 +1817,48 @@ export default function App() {
   // every render of this component.
   const clearBudgetPress = useCallback(() => setBudgetPress(null), []);
 
+  // The graph filters' setters (graph-filters 5.4). A namespace or the
+  // threshold changes the request; the effect above refetches.
+  const changeServerFilter = (next: Partial<GraphFilters>) => {
+    pendingFilterChange.current = true;
+    setGraphFilters((prev) => ({ ...prev, ...next }));
+  };
+  const toggleNamespace = (iri: string) => {
+    pendingFilterChange.current = true;
+    setGraphFilters((prev) => ({ ...prev, hiddenNs: toggled(prev.hiddenNs, iri) }));
+  };
+  const toggleRuleLines = () => setGraphFilters((prev) => ({ ...prev, hideRuleLines: !prev.hideRuleLines }));
+  // Where focus goes once Clear filters has its graph: the notice's Show more
+  // if the bar is still up, else the Legend's first namespace row (5.5 item
+  // 19). Decided from the graph that will be drawn, with no filter on.
+  const focusAfterClear = (g: VizGraph, floor: number | null) => {
+    if (floor !== null && noticeShows(g.stats, floor, NO_FILTERS)) setBudgetPress("clear");
+    else setNsRowFocusTick((t) => t + 1);
+  };
+  const clearFilters = () => {
+    // The kind rows are left as they are (AC-15).
+    const refetch = serverFiltersOn(graphFilters);
+    setGraphFilters(NO_FILTERS);
+    if (refetch) {
+      pendingFilterChange.current = true;
+      pendingClear.current = true;
+    } else if (graphData) {
+      // Rule lines alone: no request, so focus moves on this render.
+      setShownFilters(NO_FILTERS);
+      focusAfterClear(graphData, defaultBudget);
+    }
+  };
+  useEffect(() => {
+    if (nsRowFocusTick === 0) return;
+    document.querySelector<HTMLButtonElement>(".legend-ns-row")?.focus();
+  }, [nsRowFocusTick]);
+  // What the notice speaks for: the server half of the graph on screen, and
+  // rule lines as they are now, since hiding them is immediate.
+  const noticeFilters = useMemo(
+    () => ({ ...shownFilters, hideRuleLines: graphFilters.hideRuleLines }),
+    [shownFilters, graphFilters.hideRuleLines],
+  );
+
   // Where the skip link sends focus: whichever panel currently fills the column
   // beside the graph, tried in the order the modes put them there. A button and
   // a lookup rather than an <a href="#…">, because this application has no
@@ -2410,6 +2510,8 @@ export default function App() {
           atMaximum={atMaximum}
           restoreFocus={budgetPress}
           clearedExpansions={clearedExpansions}
+          filters={noticeFilters}
+          onClearFilters={clearFilters}
           onShowMore={showMore}
           onShowLess={showLess}
           onFocusRestored={clearBudgetPress}
@@ -2645,6 +2747,14 @@ export default function App() {
               queryResults={mode === "query" ? queryResults : undefined}
               frameTick={frameTick}
               loading={loadingGraph}
+              hideRuleLines={graphFilters.hideRuleLines}
+              // Only while nothing is drawn: an explicit ask is never filtered
+              // (D-118), and the sentence over an entity it drew would cover it.
+              filteredEmpty={
+                serverFiltersOn(shownFilters) &&
+                graphData?.stats.filteredTotal === 0 &&
+                expanded.nodes.size === 0
+              }
               leftRail={
                 graphData ? (
                   <Legend
@@ -2658,6 +2768,13 @@ export default function App() {
                     rdfsClassCount={graphData.stats.rdfsClassCount}
                     edgeKinds={edgeKinds}
                     hiddenKinds={hiddenKinds}
+                    namespaces={graphData.stats.namespaces}
+                    otherNamespaces={graphData.stats.otherNamespaces}
+                    filters={graphFilters}
+                    onToggleNamespace={toggleNamespace}
+                    onToggleOther={() => changeServerFilter({ hideOther: !graphFilters.hideOther })}
+                    onMinDegree={(minDegree) => changeServerFilter({ minDegree })}
+                    onToggleRuleLines={toggleRuleLines}
                     onToggleKind={(kind) =>
                       setHiddenKinds((prev) => {
                         const next = new Set(prev);
