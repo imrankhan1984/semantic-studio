@@ -56,7 +56,7 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2581 tests (+2 marked `network`, deselected)
+cd backend  && python -m pytest tests    # 2607 tests (+2 marked `network`, deselected)
 cd frontend && npm run test              # 2370 tests, vitest
 ```
 
@@ -368,6 +368,7 @@ leaves one behind.
 - `local_guard` is added last in `main.py`; every mutating `api.ts` call spreads `CLIENT_HEADER`. [own page]
 - Backend `TestClient`s use `base_url="http://localhost"` and the client header. [own page]
 - `install_rdflib_guard` patches both `_urlopen`s, and UNIT-4 asserts it. [S-4]
+- A query's `FROM` is refused in `_prepare`, read from the algebra and before the SERVICE plan, and `install_rdflib_guard` sets rdflib's `SPARQL_LOAD_GRAPHS` to False: on a merged view rdflib loads the address itself, a file included. Each lock has its own test (CF-16). [FROM clause]
 - The upload cap is enforced twice: middleware and `_read_capped`; the certificate file's 1 MB too, middleware and the route's count. [enforced twice]
 - Network tests assert a recording server saw zero requests, not only a 4xx. [S-1, S-2]
 - `test_fetch_restrictions.py` restricts nothing; network tests go elsewhere. [test_fetch_restrictions]
