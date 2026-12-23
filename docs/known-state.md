@@ -221,6 +221,32 @@ EXPECTED OUTPUT
   This patches a private function of a third-party library: `UNIT-4` asserts the
   guard is still installed, so an rdflib upgrade that moves it fails the suite
   rather than silently removing the protection. See D-016.
+- **A FROM clause is refused, twice over** (2026-12-23, CF-16).
+  `imports.MergedView` is a `ConjunctiveGraph`, and on one rdflib obeys a
+  query's `FROM` and `FROM NAMED` by loading the address itself. A `file:///`
+  address is opened with `open`, so neither the broker nor `guarded_urlopen`
+  saw it: `SELECT ?s ?o FROM <file:///...>` sent to `/sparql` returned the
+  content of a file outside the app, with imports on and something resolved,
+  and with imports off on a project of two ontology files. On Windows,
+  `file:////server/share/x.ttl` opened a network share, and
+  `//server/share/x.ttl` asked whether it exists, which contacts it too.
+
+  **Lock 1** is in `sparql_exec._prepare`: a query whose algebra has a
+  `datasetClause` is a 400 that says to remove the clause. It reads the parsed
+  algebra, never the text, so `fr\u006Fm` and `FROM e:x` are refused and the
+  word in a string, a comment or `?from` is not. It stands before the SERVICE
+  plan, or a person would be asked to approve a host for a query that cannot
+  run. A plain graph is refused too: rdflib ignores the clause there, and the
+  open ontology's rows would pass for the named address's. The Checks report's
+  competency questions pass the same gate.
+
+  **Lock 2** is rdflib's own switch, `SPARQL_LOAD_GRAPHS = False`, set in
+  `install_rdflib_guard`. It holds for a caller that never meets `_prepare`.
+  `test_rdflib_graph_loading_is_switched_off` looks for the switch in rdflib's
+  source, because assigning to a name rdflib no longer reads would succeed and
+  protect nothing. Remove either lock and only its own tests go red.
+  `MergedView`'s base class was left alone; `shacl.validate`'s plain-`Graph`
+  rule stands as it was.
 - **`backend/tests/test_fetch_restrictions.py` does not restrict the network**
   despite its name. It tests GitHub Enterprise host detection and blob URL
   rewriting. Do not cite it as protection, and do not add network tests to it —
@@ -3833,12 +3859,11 @@ EXPECTED OUTPUT
   focus on Show more (or Show less if that is the only button still usable),
   or on the Legend's first namespace row when the notice goes away with the
   filters.
-- **The degree a threshold reads counts rule lines.** The spec (5.2) says a
-  rule line is not counted. `build_viz_graph` has counted rules in `degree`
-  since explore-rules (D-113), deliberately, so a class with many rules ranks
-  higher in the budget. G-3 filters on `degree` as it stands, which is the
-  number that sizes the dot. The disagreement is reported in the PR, not
-  quietly changed.
+- **The degree a threshold reads counts rule lines.** `build_viz_graph` has
+  counted rules in `degree` since explore-rules (D-113), deliberately, so a
+  class with many rules ranks higher in the budget. G-3 filters on `degree` as
+  it stands, which is the number that sizes the dot. The spec (5.2) says the
+  same since its correction of 2026-12-22.
 
 ### A blank node in the change list (CF-15)
 

@@ -18,7 +18,8 @@ SUMMARY
     check's finding; H3 says when there is no reasoning result, and the
     route hands it the current one. H1 lists Section 1's unused rows of
     owl-rl-warnings and none the reasoner uses, deciding only through
-    axioms.unused_by_reasoner (D-129).
+    axioms.unused_by_reasoner (D-129). A saved query with a FROM clause,
+    run as a competency question, says why and reads nothing (CF-16).
 
 BASIC IDEA
     Most tests call checks.run on a parsed graph, through a stand-in for a
@@ -885,6 +886,22 @@ def test_a_projects_saved_queries_are_run_as_its_questions(project, monkeypatch)
     # Never sent anywhere, not even asked about: the report runs on this computer.
     assert questions["Far away"]["error"] == checks.QUESTION_SERVICE and "total" not in questions["Far away"]
     assert asked == []
+
+
+def test_a_question_with_from_says_why_and_reads_nothing(project, tmp_path):
+    """CF-16: the report runs a saved query on the same merged view, so its
+    FROM would read a file as the Query page's would."""
+    outside = tmp_path / "outside.ttl"
+    outside.write_text('<http://example.org/out> <http://example.org/says> "outside-the-app-marker" .', encoding="utf-8")
+    made = client.post(f"/api/projects/{project}/documents", json={"role": "ontology", "name": "parts"})
+    assert made.status_code == 200, made.text
+    _save_question(project, "Elsewhere", f"SELECT ?s ?o FROM <{outside.as_uri()}> WHERE {{ ?s ?p ?o }}")
+    response = client.get(f"/api/ontologies/{project}-model/checks")
+    question = next(q for q in response.json()["aids"]["questions"] if q["name"] == "Elsewhere")
+    assert question["error"] == f"This question could not run: {sparql_exec.FROM_REFUSED_DETAIL}"
+    # The count is what the report would have shown of the file it read.
+    assert "total" not in question
+    assert "outside-the-app-marker" not in response.text
 
 
 def test_a_library_entry_has_no_questions_to_run(faults):
