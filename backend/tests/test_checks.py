@@ -877,12 +877,15 @@ def _save_question(pid: str, name: str, sparql: str) -> None:
 def test_a_projects_saved_queries_are_run_as_its_questions(project, monkeypatch):
     _save_question(project, "Every class", "SELECT ?c WHERE { ?c a <http://www.w3.org/2002/07/owl#Class> }")
     _save_question(project, "Nothing", "SELECT ?x WHERE { ?x a <http://example.org/shop#Nowhere> }")
+    _save_question(project, "Is there a class?", "ASK { ?c a <http://www.w3.org/2002/07/owl#Class> }")
+    _save_question(project, "Is there a yacht?", "ASK { ?c a <http://example.org/shop#Yacht> }")
     _save_question(project, "Far away", "SELECT ?x WHERE { SERVICE <https://query.wikidata.org/sparql> { ?x ?p ?o } }")
     asked = []
     monkeypatch.setattr(sparql_exec.sparql_service, "check_before_running", lambda plan: asked.append(plan))
     questions = {q["name"]: q for q in client.get(f"/api/ontologies/{project}-model/checks").json()["aids"]["questions"]}
     assert questions["Every class"]["total"] >= 2
     assert questions["Nothing"]["total"] == 0
+    assert questions["Is there a class?"]["total"] == 1 and questions["Is there a yacht?"]["total"] == 0
     # Never sent anywhere, not even asked about: the report runs on this computer.
     assert questions["Far away"]["error"] == checks.QUESTION_SERVICE and "total" not in questions["Far away"]
     assert asked == []

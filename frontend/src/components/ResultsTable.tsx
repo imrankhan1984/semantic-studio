@@ -53,6 +53,7 @@ EXPECTED OUTPUT
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { triggerDownload } from "../download";
+import { answerSentence, isStatements } from "../sparql/resultNodes";
 import { resultsFilename, toCsv, toJson } from "../sparql/exportResults";
 import type { ServiceCall, SparqlResults, SparqlTerm } from "../types";
 
@@ -69,7 +70,9 @@ interface Props {
   graphNote?: string | null;
 }
 
-type ExportFormat = "csv" | "json";
+type ExportFormat = "csv" | "json" | "ttl";
+
+export const NO_TURTLE = "One of these statements holds an address that Turtle cannot write";
 
 /** What Tab may land on inside the truncation confirmation. Same selector as
  *  AboutPanel: the document-bound trap wraps focus across these while the modal
@@ -212,6 +215,10 @@ function ResultsTable({
   );
 
   const noRows = results.rowCount === 0;
+  // A CONSTRUCT's or DESCRIBE's rows are statements (D-139): the second export
+  // is Turtle, the form they came from and can go back to, in place of JSON.
+  const statements = isStatements(results);
+  const unit = statements ? "statements" : "rows";
 
   // Build the file from ALL rows in the table's CURRENT sort order (`rows`, the
   // sorted whole set — not the visible page and not the server's original
@@ -219,8 +226,22 @@ function ResultsTable({
   // formula neutralization live in the pure exportResults module.
   const doExport = (format: ExportFormat) => {
     const ordered: SparqlResults = { ...results, rows };
-    const text = format === "csv" ? toCsv(ordered) : toJson(ordered);
-    const mime = format === "csv" ? "text/csv;charset=utf-8" : "application/json";
+    // Turtle is the server's, in its own order; a capped file says so inside,
+    // since Turtle has a place for a note where CSV has none.
+    const text =
+      format === "csv"
+        ? toCsv(ordered)
+        : format === "json"
+          ? toJson(ordered)
+          : (results.truncated
+              ? `# The first ${results.rowCount} statements of the answer, not all of it.\n`
+              : "") + (results.turtle ?? "");
+    const mime =
+      format === "csv"
+        ? "text/csv;charset=utf-8"
+        : format === "json"
+          ? "application/json"
+          : "text/turtle;charset=utf-8";
     const blob = new Blob([text], { type: mime });
     triggerDownload(blob, resultsFilename(ontologyName, format));
   };
@@ -229,7 +250,7 @@ function ResultsTable({
   // confirmation first (AC-13). The pressed button is remembered so focus can
   // return to it on either exit of the dialog.
   const requestExport = (format: ExportFormat) => {
-    if (noRows) return;
+    if (noRows || (format === "ttl" && results.turtle == null)) return;
     if (results.truncated) {
       returnFocusRef.current = format === "csv" ? csvBtnRef.current : jsonBtnRef.current;
       setConfirmFormat(format);
@@ -295,6 +316,28 @@ function ResultsTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmFormat]);
 
+  if (results.answer !== undefined) {
+    return (
+      <div className="results">
+        <div className="results-header">
+          <span>ANSWER</span>
+          <span className="dim">{results.durationMs.toLocaleString()} ms</span>
+          <div className="spacer" />
+          <button
+            className="ghost results-clear"
+            onClick={onClear}
+            title="Empty the results area. The query is not changed"
+          >
+            Clear results
+          </button>
+        </div>
+        {results.services && results.services.length > 0 && (
+          <ServiceNotes services={results.services} />
+        )}
+        <p className="results-answer">{answerSentence(results.answer)}</p>
+      </div>
+    );
+  }
   if (results.vars.length === 0) return null;
 
   const paged = pageCount > 1;
@@ -305,7 +348,7 @@ function ResultsTable({
     <div className="results">
       <div className="results-header">
         <span>
-          RESULTS <span className="count">{results.rowCount.toLocaleString()}</span>
+          {statements ? "STATEMENTS" : "RESULTS"} <span className="count">{results.rowCount.toLocaleString()}</span>
         </span>
         <span className="dim">{results.durationMs.toLocaleString()} ms</span>
         {paged && (
@@ -314,8 +357,8 @@ function ResultsTable({
           </span>
         )}
         {results.truncated && (
-          <span className="results-truncated" title="The server caps result rows">
-            capped at {results.rowCount.toLocaleString()} rows
+          <span className="results-truncated" title={`The server caps an answer at this many ${unit}`}>
+            capped at {results.rowCount.toLocaleString()} {unit}
           </span>
         )}
         <div className="spacer" />
@@ -328,20 +371,38 @@ function ResultsTable({
           ref={csvBtnRef}
           className="ghost results-export"
           aria-disabled={noRows}
-          title={noRows ? "No results to export" : "Download all rows as CSV"}
+          title={noRows ? "No results to export" : `Download all ${unit} as CSV`}
           onClick={() => requestExport("csv")}
         >
           Export CSV
         </button>
-        <button
-          ref={jsonBtnRef}
-          className="ghost results-export"
-          aria-disabled={noRows}
-          title={noRows ? "No results to export" : "Download all rows as JSON (W3C SPARQL shape)"}
-          onClick={() => requestExport("json")}
-        >
-          Export JSON
-        </button>
+        {statements ? (
+          <button
+            ref={jsonBtnRef}
+            className="ghost results-export"
+            aria-disabled={noRows || results.turtle == null}
+            title={
+              noRows
+                ? "No results to export"
+                : results.turtle == null
+                  ? NO_TURTLE
+                  : "Download all statements as Turtle"
+            }
+            onClick={() => requestExport("ttl")}
+          >
+            Export Turtle
+          </button>
+        ) : (
+          <button
+            ref={jsonBtnRef}
+            className="ghost results-export"
+            aria-disabled={noRows}
+            title={noRows ? "No results to export" : "Download all rows as JSON (W3C SPARQL shape)"}
+            onClick={() => requestExport("json")}
+          >
+            Export JSON
+          </button>
+        )}
         {/* "Clear results", not "Clear": the path bar already has a control
             called Clear path, and two controls sharing a word while doing
             different things is a defect in itself. */}
@@ -371,7 +432,9 @@ function ResultsTable({
       )}
       {results.rowCount === 0 ? (
         <p className="detail-note">
-          No rows matched. Try removing a filter, or making a hop OPTIONAL.
+          {statements
+            ? "The answer holds no statement: nothing matched, or nothing is stated about what was described."
+            : "No rows matched. Try removing a filter, or making a hop OPTIONAL."}
         </p>
       ) : (
         <>
@@ -520,7 +583,7 @@ function ResultsTable({
               <h2 id="export-confirm-title">Export capped results?</h2>
             </div>
             <p>
-              These results were capped at {results.rowCount.toLocaleString()} rows,
+              These results were capped at {results.rowCount.toLocaleString()} {unit},
               so the file will contain the first {results.rowCount.toLocaleString()}.
               Export anyway?
             </p>

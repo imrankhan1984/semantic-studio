@@ -3123,6 +3123,12 @@ button.legend-row:hover {
   margin: 2px 0;
 }
 
+/* An ASK's answer: the whole result is one sentence (D-139). */
+.results-answer {
+  margin: 4px 0 0;
+  font-size: var(--fs-md);
+}
+
 .results-page {
   text-transform: none;
 }

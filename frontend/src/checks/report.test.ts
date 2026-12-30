@@ -146,6 +146,8 @@ describe("Stage B: hints and the review aids' words", () => {
     expect(questionLine({ id: "q", name: "Every customer", total: 1 })).toEqual({ level: null, text: "Every customer: 1 row" });
     expect(questionLine({ id: "q", name: "Every customer", total: 1204 })).toEqual({ level: null, text: "Every customer: 1,204 rows" });
     expect(questionLine({ id: "q", name: "Overdue", total: 0 })).toEqual({ level: "Worth a look", text: "Overdue returns nothing." });
+    expect(questionLine({ id: "q", name: "Any class?", total: 1, answer: true })).toEqual({ level: null, text: "Any class?: yes" });
+    expect(questionLine({ id: "q", name: "Any yacht?", total: 0, answer: false })).toEqual({ level: "Worth a look", text: "Any yacht?: no" });
     expect(questionLine({ id: "q", name: "Far", error: "Not run here." })).toEqual({ level: null, text: "Far: Not run here." });
   });
 });

@@ -612,9 +612,26 @@ def test_queries_without_service_report_no_services(ontology_id):
     assert "services" not in body
 
 
-def test_select_only_still_holds_with_service(ontology_id, endpoint):
+SERVICE_FORMS = {
+    "CONSTRUCT": "CONSTRUCT {{ ?s ex:name ?n }} WHERE {{ {service} }}",
+    "ASK": "ASK {{ {service} }}",
+    "DESCRIBE": "DESCRIBE ?s WHERE {{ {service} }}",
+}
+
+
+@pytest.mark.parametrize("form", SERVICE_FORMS)
+def test_the_other_forms_ask_first_and_send_no_local_row(form, ontology_id, endpoint):
+    """D-139: CONSTRUCT and DESCRIBE are evaluated past rdflib's own evalQuery,
+    so the approval and the no-local-data promise are proved for each form."""
     url, server = endpoint
-    _allow()
-    response = _run(ontology_id, f"CONSTRUCT {{ ?s ?p ?o }} WHERE {{ SERVICE <{url}> {{ ?s ?p ?o }} }}")
-    assert response.status_code == 400
+    query = "PREFIX ex: <http://example.org/>\n" + SERVICE_FORMS[form].format(
+        service=f"?s a ex:Item . SERVICE <{url}> {{ ?s ex:name ?n }}"
+    )
+    assert _run(ontology_id, query).status_code == 409
     assert server.requests == []
+    _allow()
+    response = _run(ontology_id, query)
+    assert response.status_code == 200, response.text
+    assert response.json()["form"] == form and len(response.json()["services"]) == 1
+    assert len(server.requests) == 1
+    assert MARKER_IRI not in repr(server.requests)

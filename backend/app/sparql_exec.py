@@ -4,16 +4,21 @@ FILE: backend/app/sparql_exec.py
 ================================================================================
 
 SUMMARY
-    Safe execution of SPARQL SELECT queries, built visually or typed. Parses a
-    query, refuses anything that is not a read-only SELECT, classifies its
-    SERVICE blocks, runs it against an ontology's graph under a hard time
-    limit, caps the number of rows, and serializes the results to JSON.
+    Safe execution of SPARQL queries, built visually or typed. Parses a query,
+    classifies its form and its SERVICE blocks, runs it against an ontology's
+    graph under a hard time limit, caps the number of rows or statements, and
+    serializes the results to JSON.
 
 BASIC IDEA
     The /sparql endpoint is a real HTTP surface that could receive anything,
     so the safety rails are enforced here rather than assumed:
-      * only SELECT is accepted (CONSTRUCT/DESCRIBE/ASK are rejected, and
-        UPDATE syntax fails to parse as a query at all);
+      * the query's form is read from the parsed algebra and must be one the
+        caller allows (D-031, D-139): the Query page allows the four that read
+        (READ_FORMS), everything else SELECT alone. UPDATE syntax fails to
+        parse as a query at all, so nothing here can write;
+      * CONSTRUCT and DESCRIBE are evaluated here, not by rdflib, which builds
+        the whole answer before a statement can be counted: the cap stops the
+        query at the statement after the last one kept;
       * a FROM or FROM NAMED clause is refused, read from the parsed algebra:
         rdflib would load the address itself, a file included, past the broker
         (CF-16);
@@ -72,14 +77,18 @@ from typing import Callable, Optional
 # be read from the parse tree before translation reorders it.
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.plugins.sparql.algebra import translateQuery
+from rdflib.plugins.sparql.evaluate import evalPart
+from rdflib.plugins.sparql.evalutils import _fillTemplate
 from rdflib.plugins.sparql.parser import expandUnicodeEscapes, parseQuery
+from rdflib.plugins.sparql.sparql import QueryContext
 
 # Reuse the shared label/prefix helpers so URI cells carry a readable label.
 from . import sparql_service
 from .graph_builder import pick_label, prefixed
 from .network_broker import NetworkDecision
 
-# Server-side result cap, independent of the query's own LIMIT.
+# Server-side result cap, independent of the query's own LIMIT: rows of a
+# SELECT, statements of a CONSTRUCT or DESCRIBE.
 MAX_ROWS = 1000
 # Longest a single query may run before it is abandoned.
 DEFAULT_TIMEOUT_SECONDS = 30.0
@@ -275,8 +284,35 @@ FROM_REFUSED_DETAIL = (
 )
 
 
+DESCRIBE_ALL_DETAIL = (
+    "DESCRIBE * cannot run here. Name what to describe after DESCRIBE: "
+    "a variable such as ?thing, or an address."
+)
+
+# Every query form, by the name rdflib's algebra gives it (D-031: classify the
+# operation, then let the caller's policy decide). None of the four can change
+# a graph; an update is another grammar and never parses here.
+FORM_OF = {
+    "SelectQuery": "SELECT",
+    "AskQuery": "ASK",
+    "ConstructQuery": "CONSTRUCT",
+    "DescribeQuery": "DESCRIBE",
+}
+SELECT_ONLY = frozenset({"SELECT"})
+READ_FORMS = frozenset(FORM_OF.values())
+
+# The columns of a CONSTRUCT or DESCRIBE answer: its statements are rows like
+# any others, so the table, the pages, the rings and CSV serve them unchanged.
+STATEMENT_VARS = ["subject", "predicate", "object"]
+
+
 def _prepare(query: str):
-    """Parse ``query``, refuse anything but a SELECT with no FROM clause, and
+    """The gate for everything that runs SELECT alone."""
+    return _gate(query, SELECT_ONLY)
+
+
+def _gate(query: str, forms: frozenset):
+    """Parse ``query``, refuse a form not in ``forms`` and any FROM clause, and
     plan its SERVICE blocks. Returns (prepared query, ServicePlan or None)."""
     try:
         # The SERVICE blocks are read from the text rdflib actually parses:
@@ -288,20 +324,23 @@ def _prepare(query: str):
         text = expandUnicodeEscapes(query)
         sparql_service.refuse_nested(text)
         parsed = parseQuery(query)
+        if parsed[1].name == "DescribeQuery" and not parsed[1].var:
+            # rdflib cannot translate DESCRIBE *, and says so in Python's words.
+            raise QueryError(DESCRIBE_ALL_DETAIL)
         # Before translation: it rewrites the tree in place, and pairing the
         # SERVICE text with the SERVICE nodes needs the tree in text order and
         # each term as written.
         matched = sparql_service.match_blocks(text, parsed)
         prepared = translateQuery(parsed)
+    except QueryError:
+        raise
     except sparql_service.ServiceRefused as exc:
         raise QueryError(str(exc)) from exc
     except Exception as exc:  # rdflib raises parser-specific errors
         # A parse failure includes UPDATE syntax, which is not a query at all.
         raise QueryError(f"Could not parse the SPARQL query: {exc}") from exc
-    # The parsed algebra names the query form; anything but SelectQuery (i.e.
-    # CONSTRUCT / DESCRIBE / ASK) is refused.
-    name = getattr(prepared.algebra, "name", "")
-    if name != "SelectQuery":
+    # A form this table does not know is None, which no policy allows.
+    if FORM_OF.get(getattr(prepared.algebra, "name", "")) not in forms:
         raise QueryError(
             "Only SELECT queries can be executed here. "
             "Updates and other query forms are not supported."
@@ -314,8 +353,8 @@ def _prepare(query: str):
     # rdflib's loading off as well; neither lock relies on the other.
     if prepared.algebra.datasetClause:
         raise QueryError(FROM_REFUSED_DETAIL)
-    # SELECT-only is not enough on its own: a SERVICE clause is legal inside a
-    # SELECT and makes the server call the address the query names. Each one
+    # Reading only is not enough on its own: a SERVICE clause is legal in every
+    # form and makes the server call the address the query names. Each one
     # is found here and planned -- endpoint checked, text fixed -- so nothing
     # about what will be sent is decided after the user has been asked.
     services = find_services(prepared.algebra)
@@ -352,7 +391,7 @@ def asks_a_service(query: str) -> bool:
     saved queries as its
     competency questions, and run none that would call another service: the
     report runs on this computer alone. Raises QueryError as the gate does."""
-    return _prepare(query)[1] is not None
+    return _gate(query, READ_FORMS)[1] is not None
 
 
 def prewarm(query: str) -> None:
@@ -410,10 +449,86 @@ def _term_json(graph: Graph, term, cache: dict[str, dict]):
     return {"type": "unknown", "value": str(term)}
 
 
-def execute_select(
+def _describe(graph: Graph, resource, seen: set):
+    """What ``graph`` states about ``resource``: its own statements, and those
+    of every blank node they lead to, so a restriction or a list is never a
+    dangling label. ``seen`` spans the whole query, so a cycle ends."""
+    waiting = [resource]
+    while waiting:
+        subject = waiting.pop()
+        if subject in seen:
+            continue
+        seen.add(subject)
+        for triple in graph.triples((subject, None, None)):
+            yield triple
+            if isinstance(triple[2], BNode):
+                waiting.append(triple[2])
+
+
+def _statements(graph: Graph, prepared, form: str):
+    """The statements a CONSTRUCT or DESCRIBE answers with, one at a time.
+
+    rdflib's own evaluation of both adds everything to a graph and only then
+    returns, so a two-line query over a large file could hold any number of
+    statements before a cap saw one. The pattern is still rdflib's to
+    evaluate (evalPart, as its evalQuery calls it), SERVICE included.
+    """
+    algebra = prepared.algebra
+    ctx = QueryContext(graph, initBindings={})
+    ctx.prologue = prepared.prologue
+    if form == "CONSTRUCT":
+        template = algebra.template
+        if not template:
+            # The short form, CONSTRUCT WHERE { ... }, is its own template: the
+            # pattern under whatever ORDER BY and LIMIT wrapped it in.
+            # (rdflib looks one level down only, and fails on a LIMIT.)
+            inner = algebra.p
+            while inner is not None and inner.name != "BGP":
+                inner = inner.p
+            template = inner.triples if inner is not None else []
+        for solution in evalPart(ctx, algebra.p):
+            for s, p, o in _fillTemplate(template, solution):
+                # A template can pair any variable with any place; what is
+                # not an RDF statement is left out, as SPARQL 1.1 16.2 says.
+                if isinstance(s, (URIRef, BNode)) and isinstance(p, URIRef):
+                    yield s, p, o
+        return
+    seen: set = set()
+    for term in algebra.PV:
+        if isinstance(term, URIRef):
+            yield from _describe(graph, term, seen)
+    if algebra.p is not None:
+        for solution in evalPart(ctx, algebra.p):
+            for term in solution.values():
+                if isinstance(term, (URIRef, BNode)):
+                    yield from _describe(graph, term, seen)
+
+
+def _turtle(graph: Graph, statements: list) -> Optional[str]:
+    """``statements`` as Turtle with the ontology's own prefixes, or None when
+    one cannot be written: a query can build an address Turtle has no way to
+    hold, and rdflib refuses it rather than writing a broken file."""
+    out = Graph()
+    for prefix, namespace in graph.namespaces():
+        out.bind(prefix, namespace)
+    for statement in statements:
+        out.add(statement)
+    try:
+        return out.serialize(format="turtle")
+    except Exception:
+        return None
+
+
+def execute_select(graph: Graph, query: str, **options) -> dict:
+    """execute_query for a caller that runs SELECT and nothing else."""
+    return execute_query(graph, query, forms=SELECT_ONLY, **options)
+
+
+def execute_query(
     graph: Graph,
     query: str,
     *,
+    forms: frozenset = READ_FORMS,
     max_rows: int = MAX_ROWS,
     timeout: Optional[float] = None,
     key: Optional[str] = None,
@@ -421,9 +536,12 @@ def execute_select(
     count_all: bool = False,
     reuse_prepared: bool = False,
 ) -> dict:
-    """Run a SELECT query and return JSON-serializable results.
+    """Run a query of one of ``forms`` and return JSON-serializable results.
 
-    Validates the query, asks about any SERVICE hosts, evaluates it on a
+    Every answer has the same shape, with ``form`` saying which it is: a
+    CONSTRUCT or DESCRIBE has one row per statement and ``turtle``, an ASK no
+    columns and ``answer``. Validates the query, asks about any SERVICE hosts,
+    evaluates it on a
     worker thread under a timeout, truncates at max_rows, and serializes each
     cell. ``key`` names the ontology for the one-abandoned-query rule;
     ``reading`` is its read lock, which the worker takes itself, so a caller
@@ -445,7 +563,13 @@ def execute_select(
                 raise QueryBusy(BUSY_DETAIL)
             _abandoned.pop(key, None)
     # Validate/parse first so a bad query fails before we spin up a thread.
-    prepared, plan = _prepared_for(query) if reuse_prepared else _prepare(query)
+    if reuse_prepared:
+        prepared, plan = _prepared_for(query)
+    elif forms == SELECT_ONLY:
+        prepared, plan = _prepare(query)
+    else:
+        prepared, plan = _gate(query, forms)
+    form = FORM_OF[prepared.algebra.name]
     # Every SERVICE host is asked about now, all in one 409, before a row is
     # evaluated or a byte sent.
     if plan is not None:
@@ -467,9 +591,18 @@ def execute_select(
     def evaluate():
         if stop.is_set():
             return None
-        result = graph.query(prepared)
-        variables = [str(var) for var in (result.vars or [])]
+        if form == "ASK":
+            # Lazy in rdflib too: it stops at the first match.
+            return [], [], False, 0, {"answer": bool(graph.query(prepared).askAnswer)}
+        if form == "SELECT":
+            result = graph.query(prepared)
+            variables = [str(var) for var in (result.vars or [])]
+        else:
+            result = _statements(graph, prepared, form)
+            variables = STATEMENT_VARS
         rows = []
+        # An answer in statements is a set: one built twice is one statement.
+        built: Optional[set] = None if form == "SELECT" else set()
         hit_cap = False
         total = 0
         # rdflib yields a SELECT's rows lazily, so the flag ends a query the
@@ -478,6 +611,10 @@ def execute_select(
         for row in result:
             if stop.is_set():
                 return None
+            if built is not None:
+                if row in built:
+                    continue
+                built.add(row)
             # Stop collecting once we reach the server cap; flag truncation.
             if len(rows) >= max_rows:
                 hit_cap = True
@@ -492,7 +629,8 @@ def execute_select(
         # dedupes label lookups across rows.
         cache: dict[str, dict] = {}
         serialized = [[_term_json(graph, term, cache) for term in row] for row in rows]
-        return variables, serialized, hit_cap, total
+        extra = {} if built is None else {"turtle": _turtle(graph, rows)}
+        return variables, serialized, hit_cap, total, extra
 
     # The worker holds the read lock itself, so a stopped query lets go of it
     # in its own cleanup rather than reading on after the request let go.
@@ -575,14 +713,16 @@ def execute_select(
     if isinstance(answer, BaseException):
         # Any other evaluation error becomes a QueryError (HTTP 400).
         raise QueryError(f"The query could not be evaluated: {answer}") from answer
-    variables, serialized, truncated, total = answer
+    variables, serialized, truncated, total, extra = answer
     response = {
+        "form": form,
         "vars": variables,
         "rows": serialized,
         "rowCount": len(serialized),
         "truncated": truncated,
         "durationMs": round((time.perf_counter() - started) * 1000, 1),
     }
+    response.update(extra)
     if count_all:
         response["total"] = total
     if run_state is not None:

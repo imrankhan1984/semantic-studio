@@ -298,7 +298,7 @@ import type {
   VizGraph,
   VizNeighborhood,
 } from "./types";
-import { resultIris, sendable, shownOnGraph, undrawnSentence } from "./sparql/resultNodes";
+import { answerSentence, resultIris, sendable, shownOnGraph, undrawnSentence } from "./sparql/resultNodes";
 
 // The modeling canvas (visual-modeling 5.4, D-086): its own chunk, React Flow
 // with it, fetched from the local server the first time a canvas opens in a
@@ -1508,6 +1508,11 @@ export default function App() {
     setQueryResults(iris.length ? new Set(iris) : NO_RESULTS);
     setResultsNote(null);
     if (!results || !explicit) return;
+    // An ASK draws nothing: its answer is the whole result, so it is said.
+    if (results.answer !== undefined) {
+      setNotice(answerSentence(results.answer));
+      return;
+    }
     // No graph yet (still loading, or failed): nothing is drawn to count or
     // frame, and the rings land when it does.
     const drawn = drawnIdsRef.current;
