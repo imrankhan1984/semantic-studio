@@ -4596,6 +4596,34 @@ button.legend-row:hover {
   margin: 0 0 6px;
 }
 
+/* The ontologies queried together with the open one (query-together, Q-5). */
+.query-together {
+  margin-bottom: 6px;
+  font-size: var(--fs-sm);
+}
+
+.query-together-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.query-together select {
+  max-width: 220px;
+}
+
+.query-together-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+
 /* --- projects and editing (authoring-foundations) ----------------------- */
 
 /* aria-disabled rather than disabled on the authoring controls, so they keep

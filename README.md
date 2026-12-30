@@ -304,7 +304,11 @@ SKOS taxonomies are fully supported: `skos:Concept` and friends are steppable
 types, and a self-hop offers both `broader` and `^broader` (narrower), so
 `?concept (^skos:broader)+ ?descendant` is a few clicks away.
 
-**Limits.** Queries run against the ontology loaded in the app. A `SERVICE`
+**Querying several ontologies.** *Also query* above the builder adds up to five
+other ontologies of your library to the query. A result that only one of them
+describes says so and opens there.
+
+**Limits.** Queries run against the ontologies loaded in the app. A `SERVICE`
 block asks before it calls its endpoint, and sends only the text you approved.
 `SELECT`, `ASK`, `CONSTRUCT` and `DESCRIBE` run; none of them changes the
 ontology, and updates are refused. An answer is capped at 1,000 rows or

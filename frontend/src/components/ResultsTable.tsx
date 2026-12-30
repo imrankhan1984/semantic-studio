@@ -62,6 +62,8 @@ interface Props {
   ontologyName?: string;
   onPickIri: (iri: string) => void;
   onViewInSource: (iri: string, prefixed?: string) => void;
+  /** A term only another ontology queried together describes: open it there. */
+  onPickElsewhere?: (source: { id: string; name: string }, iri: string) => void;
   onClear: () => void;
   /** Frame the results on the graph again (query-page-rework 5.2); absent
    *  while none of them is on the graph. */
@@ -139,6 +141,7 @@ function ResultsTable({
   ontologyName,
   onPickIri,
   onViewInSource,
+  onPickElsewhere,
   onClear,
   onFrame,
   graphNote = null,
@@ -334,6 +337,11 @@ function ResultsTable({
         {results.services && results.services.length > 0 && (
           <ServiceNotes services={results.services} />
         )}
+        {results.together && results.together.length > 0 && (
+          <p className="results-graph-note">
+            Queried together with {results.together.map((o) => o.name).join(", ")}.
+          </p>
+        )}
         <p className="results-answer">{answerSentence(results.answer)}</p>
       </div>
     );
@@ -426,6 +434,11 @@ function ResultsTable({
           Clear results
         </button>
       </div>
+      {results.together && results.together.length > 0 && (
+        <p className="results-graph-note">
+          Queried together with {results.together.map((o) => o.name).join(", ")}.
+        </p>
+      )}
       {graphNote && <p className="results-graph-note">{graphNote}</p>}
       {results.services && results.services.length > 0 && (
         <ServiceNotes services={results.services} />
@@ -469,6 +482,20 @@ function ResultsTable({
                       <td key={cellIndex}>
                         {term === null ? (
                           <span className="dim">—</span>
+                        ) : term.type === "uri" && term.from ? (
+                          // Not in the open ontology, so neither its details
+                          // nor its source are here: one control, which goes
+                          // where they are, and says so in words.
+                          <span className="result-cell">
+                            <button
+                              className="result-chip"
+                              title={`${term.value}\nOpen in ${term.from.name}`}
+                              onClick={() => onPickElsewhere?.(term.from!, term.value)}
+                            >
+                              {chipLabel(term)}
+                            </button>
+                            <span className="term-tag">in {term.from.name}</span>
+                          </span>
                         ) : term.type === "uri" ? (
                           // The chip keeps the meaning it has always had; the
                           // source control is deliberately second, smaller and

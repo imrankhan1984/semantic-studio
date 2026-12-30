@@ -1362,6 +1362,51 @@ def view_graph(ontology: Ontology, imports: bool, parse_timeout: Optional[float]
     return ontology.ensure_loaded() if view is None else view["graph"]
 
 
+# The last view of several ontologies together (query-together, D-141), as
+# (base graph, its revision, the others' graphs, view). One, because a person
+# asks the same set again and again while writing a query, and building it
+# reads every subject; more would hold on to ontologies nobody is asking.
+_together: list = []
+
+
+def query_together(ontology: Ontology, base: Graph, others: list[Ontology]) -> Graph:
+    """``base``, the view a query on ``ontology`` runs over, with each of
+    ``others``' own files added, read-only. Nothing is copied or written: the
+    view reads the graphs already in memory, each statement once."""
+    graphs = [other.ensure_loaded() for other in others]
+    held = _together[0] if _together else None
+    if (
+        held is not None and held[0] is base and held[1] == ontology.revision
+        and len(held[2]) == len(graphs) and all(a is b for a, b in zip(held[2], graphs))
+    ):
+        return held[3]
+    with ontology.reading():
+        # A merged view's own parts, so a lookup never goes through two.
+        view = MergedView((list(base.graphs) if isinstance(base, MergedView) else [base]) + graphs)
+    _together[:] = [(base, ontology.revision, graphs, view)]
+    return view
+
+
+def mark_elsewhere(ontology: Ontology, base: Graph, others: list[Ontology], rows: list) -> None:
+    """Give each result term that only another ontology describes a `from`,
+    that ontology's id and name, so the page can say where it is and open it
+    there. The first of ``others`` that describes it wins."""
+    done: set = set()
+    with ontology.reading():
+        for row in rows:
+            for term in row:
+                if term is None or term["type"] != "uri" or term["value"] in done:
+                    continue
+                done.add(term["value"])
+                asked = (URIRef(term["value"]), None, None)
+                if asked in base:
+                    continue
+                source = next((o for o in others if asked in o.ensure_loaded()), None)
+                if source is not None:
+                    # One dict per IRI (sparql_exec's cache), so every row has it.
+                    term["from"] = {"id": source.id, "name": source.name}
+
+
 def view_viz(
     ontology: Ontology, imports: bool, parse_timeout: Optional[float] = None, lang: Optional[str] = None
 ) -> dict:

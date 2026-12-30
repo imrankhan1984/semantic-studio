@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2649 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2382 tests, vitest
+cd backend  && python -m pytest tests    # 2656 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2386 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -413,6 +413,8 @@ leaves one behind.
 - A parser's message reaches a person only through `parse_errors.py`; the raw text is shown only as text, under *Technical details* (D-112). [Load and Shapes]
 - The sentence explains the attempt of the format the file claims to be, else the furthest; a message the table knows counts as a sign of RDF. [Load and Shapes]
 - CONSTRUCT and DESCRIBE are evaluated by `_statements`, never by `graph.query`: rdflib builds the whole answer before a cap can count it; `test_the_cap_acts_while_the_answer_is_built` counts the reads (D-139). [Query forms]
+- Several ontologies are queried together through `imports.query_together`, a `MergedView` over the graphs already in memory: nothing is copied or written, `also` takes library ids only (never an open project document), and one view is kept (D-141). [Query together]
+- A result term with `from` is described only by another ontology: its chip opens that one, and no source button is offered here (D-141). [Query together]
 - A timed-out query is stopped from outside, on a thread of its own, and only while armed in its query, never inside a SERVICE call, and resent, as a finaliser can swallow one; its end is its thread's end; the worker holds the read lock, and the timeout starts once it has it (D-108). [stopped from outside]
 
 **Sentences**

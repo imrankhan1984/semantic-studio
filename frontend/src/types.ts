@@ -215,6 +215,8 @@ export interface SparqlTerm {
   prefixed?: string;
   lang?: string | null;
   datatype?: string | null;
+  // Set when only another ontology queried together describes this term.
+  from?: { id: string; name: string };
 }
 
 // Home's search inside the library (library-search): one group per file.
@@ -254,6 +256,8 @@ export interface SparqlResults {
   answer?: boolean;
   // The statements as Turtle, or null when one cannot be written in it.
   turtle?: string | null;
+  // The other ontologies the query ran over (query-together, D-141).
+  together?: { id: string; name: string }[];
   vars: string[];
   rows: (SparqlTerm | null)[][];
   rowCount: number;
