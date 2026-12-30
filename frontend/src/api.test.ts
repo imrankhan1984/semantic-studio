@@ -132,6 +132,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   fetchHierarchy: () => api.fetchHierarchy("ont-1"),
   getNodeDetails: () => api.getNodeDetails("ont-1", "http://example.org/a"),
   searchNodes: () => api.searchNodes("ont-1", "ab"),
+  searchLibrary: () => api.searchLibrary("ab"),
   getSource: () => api.getSource("ont-1"),
   getQuerySchema: () => api.getQuerySchema("ont-1"),
   getQueryNode: () => api.getQueryNode("ont-1", "http://example.org/a"),

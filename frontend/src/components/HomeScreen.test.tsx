@@ -52,6 +52,7 @@ const API = vi.hoisted(() => ({
   getGraph: vi.fn(),
   uploadOntology: vi.fn(),
   restoreExamples: vi.fn(),
+  searchLibrary: vi.fn(async () => ({ groups: [], pending: 0, failed: [] })),
 }));
 const { downloadDocumentation } = API;
 vi.mock("../api", () => API);
@@ -441,7 +442,7 @@ describe("HomeScreen search", () => {
 
     type("zzz");
 
-    expect(screen.getByText(/nothing in your library matches/i).textContent).toContain("zzz");
+    expect(screen.getByText(/no project or ontology is called/i).textContent).toContain("zzz");
     expect(fileRoutes()).toHaveLength(2);
   });
 
@@ -496,16 +497,14 @@ describe("HomeScreen search", () => {
     }
   });
 
-  it("the placeholder does not imply concept search", () => {
-    // AC-20. "What are you looking for?" invites a concept name and returns
-    // nothing, which teaches the user the feature is broken rather than absent.
+  it("the placeholder says both things the search does", () => {
     renderScreen();
     const box = searchBox();
 
     expect(box.getAttribute("type")).toBe("search");
     // Short, so it fits unclipped at 1280×720 (wording 5.7); the label
     // still says the library is what it searches.
-    expect(box.placeholder).toBe("Search by name");
+    expect(box.placeholder).toBe("Search names and terms");
     // And it is labelled, not merely placeheld: a placeholder disappears the
     // moment anyone types into it.
     expect(box.getAttribute("id")).toBeTruthy();

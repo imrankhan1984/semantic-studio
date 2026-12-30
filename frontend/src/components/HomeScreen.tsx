@@ -55,9 +55,11 @@ BASIC IDEA
     Section 15 question 2). A layout once saved in this browser is ignored,
     not migrated.
 
-    Search filters by NAME only, and the placeholder says so — "What are you
-    looking for?" would invite a concept name, return nothing, and teach the
-    user the feature is broken rather than absent.
+    **Search does two things** (library-search, U-14). It filters the cards by
+    name at once, as it always did, and from the second letter it also lists,
+    under them, the terms inside every project and ontology that match
+    (LibraryHits.tsx), so a person who remembers a concept and not its file
+    finds it. Opening Home still asks the server nothing.
 
     Each list fails on its own. A backend that cannot list should not stop
     somebody uploading a file, so an error is said in the library and the rest
@@ -87,9 +89,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { downloadDocumentation } from "../api";
 import { triggerDownload } from "../download";
 import { libraryEntries } from "../home/libraryOrder";
+import LibraryHits, { foundSentence, useLibrarySearch } from "./LibraryHits";
 import OntologyCard from "./OntologyCard";
 import ProjectCard, { type ProjectActions } from "./ProjectsSection";
-import type { AppMode, OntologySummary, ProjectSummary, Theme } from "../types";
+import type { AppMode, LibraryGroup, OntologySummary, ProjectSummary, Theme } from "../types";
 
 /** The projects half of the library: App's list and every action on it. */
 export interface HomeProjects extends ProjectActions {
@@ -139,6 +142,9 @@ interface Props {
   projects?: HomeProjects;
   /** "Start a project from this" on each library card. */
   onStartProject?: (id: string) => void;
+  /** Open a file with one of its terms selected: a pick from the search
+   *  inside the library. */
+  onOpenTerm?: (group: LibraryGroup, iri: string) => void;
 }
 
 /** What Tab may land on inside the confirmation dialog. Same selector as
@@ -178,6 +184,7 @@ export default function HomeScreen({
   onOpenDialog,
   projects,
   onStartProject,
+  onOpenTerm,
 }: Props) {
   const [query, setQuery] = useState("");
   // DOC-1. The ontology whose documentation is being generated, the one waiting
@@ -405,6 +412,10 @@ export default function HomeScreen({
     [entries, needle],
   );
 
+  const inside = useLibrarySearch(needle);
+  const order = useMemo(() => entries.map((e) => e.id), [entries]);
+  const found = foundSentence(inside.answer);
+
   // One live region, and what it says depends on what just happened.
   // Documentation generation leads — it is a deliberate action the user is
   // waiting on — and its "ready" holds until the next search keystroke clears
@@ -415,9 +426,8 @@ export default function HomeScreen({
       : docsStatus === "ready"
         ? "Documentation ready."
         : needle
-          ? matching.length === 1
-            ? "1 entry matches"
-            : `${matching.length} entries match`
+          ? (matching.length === 1 ? "1 entry matches" : `${matching.length} entries match`) +
+            (found ? `. ${found}.` : "")
           : "";
 
   const heading = pendingMode ? PENDING_HEADING[pendingMode] : "Your library";
@@ -489,7 +499,7 @@ export default function HomeScreen({
               {!listsLoading && entries.length > 0 && (
                 <>
                   <label className="visually-hidden" htmlFor="home-search">
-                    Search your library by name
+                    Search your library: names of projects and ontologies, and the terms inside them
                   </label>
                   <input
                     id="home-search"
@@ -502,14 +512,10 @@ export default function HomeScreen({
                       // moment; let the region go back to reporting matches.
                       if (docsStatus === "ready") setDocsStatus("");
                     }}
-                    // Honest about what it does. Searching the CONTENTS of
-                    // every saved ontology is real future work and is parked;
-                    // a placeholder that invited a concept name would return
-                    // nothing and teach the user the feature is broken rather
-                    // than absent.
+                    // Honest about what it does: both halves of the search.
                     // Short enough to fit unclipped at 1280×720 (wording
                     // 5.7); the label above still says what it searches.
-                    placeholder="Search by name"
+                    placeholder="Search names and terms"
                   />
                 </>
               )}
@@ -537,7 +543,9 @@ export default function HomeScreen({
               </p>
             )
           ) : matching.length === 0 ? (
-            <p className="start-empty">Nothing in your library matches “{query.trim()}”.</p>
+            // Only the names are known not to match; what is inside them is
+            // said below, by its own section.
+            <p className="start-empty">No project or ontology is called “{query.trim()}”.</p>
           ) : (
             <div className="onto-grid" ref={gridRef}>
               {matching.map((entry, i) =>
@@ -575,6 +583,17 @@ export default function HomeScreen({
                 ) : null,
               )}
             </div>
+          )}
+          {!listsLoading && entries.length > 0 && onOpenTerm && (
+            <LibraryHits
+              text={needle}
+              answer={inside.answer}
+              failed={inside.failed}
+              order={order}
+              theme={theme}
+              busy={busy || projectBusyId !== null}
+              onPick={onOpenTerm}
+            />
           )}
           {/* A refusal (the graph is over the embed guard) or a generation
               failure, named beneath the library rather than in a way that

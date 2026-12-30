@@ -105,6 +105,7 @@ import type {
   QuerySchema,
   SavedQuery,
   EmbeddedQueries,
+  LibraryAnswer,
   SparqlResults,
   VizGraph,
   VizNeighborhood,
@@ -565,6 +566,13 @@ export function searchNodes(
     ),
     signal ? { signal } : undefined,
   ).then((r) => handle<VizNode[]>(r));
+}
+
+// Search the terms of everything on Home (library-search, U-14).
+export function searchLibrary(q: string, signal?: AbortSignal): Promise<LibraryAnswer> {
+  return send(`/api/library/search?q=${encodeURIComponent(q)}`, signal ? { signal } : undefined).then((r) =>
+    handle<LibraryAnswer>(r),
+  );
 }
 
 // The source text for the View tab (original bytes, or pretty Turtle).

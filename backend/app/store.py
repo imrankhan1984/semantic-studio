@@ -113,7 +113,7 @@ from rdflib.util import guess_format
 from .graph_builder import build_card_sketch, build_viz_graph, ontology_iris
 from .hierarchy import build_hierarchy
 from .loads import LoadMark
-from . import network_broker, settings
+from . import library_search, network_broker, settings
 from .net_guard import (
     BlockedAddress,
     install_rdflib_guard,
@@ -674,6 +674,9 @@ class OntologyStore:
         self._meta_path(oid).write_text(
             json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+        # Home's search inside the library reads this and never the file
+        # (library-search, D-140): written now, from the view just built.
+        library_search.write_index(data_path, meta["addedAt"], viz, graph)
         # Build the in-memory entry with the graph and viz already populated
         # (we just computed them, so there is no reason to make it lazy here).
         ontology = Ontology(
@@ -727,7 +730,8 @@ class OntologyStore:
         # The imports state goes with it. The imports cache does not: a
         # downloaded or chosen vocabulary serves every ontology that imports it.
         imports_state = data_path.with_suffix(".imports.json")
-        for path in (self._meta_path(oid), data_path, contexts_path_for(data_path), imports_state):
+        index = library_search.index_path_for(data_path)
+        for path in (self._meta_path(oid), data_path, contexts_path_for(data_path), imports_state, index):
             try:
                 path.unlink(missing_ok=True)
             except OSError:

@@ -297,13 +297,23 @@ def recording_contexts() -> Iterator[dict]:
         _recording.reset(token)
 
 
+# True while a parse nobody asked for runs (Home's search index): what
+# `_replay` does not hold is refused, even for a host the user allowed.
+_replay_only: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "semantic_studio_context_replay_only", default=False
+)
+
+
 @contextmanager
-def replaying_contexts(recorded: Optional[dict]) -> Iterator[None]:
-    """Serve contexts from ``recorded`` instead of the network inside the block."""
+def replaying_contexts(recorded: Optional[dict], *, only: bool = False) -> Iterator[None]:
+    """Serve contexts from ``recorded`` instead of the network inside the block.
+    With ``only``, one that is not recorded is refused rather than asked for."""
     token = _replay.set(recorded or {})
+    only_token = _replay_only.set(only)
     try:
         yield
     finally:
+        _replay_only.reset(only_token)
         _replay.reset(token)
 
 
@@ -335,6 +345,8 @@ def guarded_urlopen(request) -> addinfourl:
     replay = _replay.get()
     if replay is not None and url in replay:
         return _as_response(url, replay[url])
+    if _replay_only.get():
+        raise BlockedAddress(CONTEXT_REFUSED_DETAIL.format(url=url))
 
     # Carry rdflib's headers (its Accept negotiation matters).
     headers = dict(request.headers)
