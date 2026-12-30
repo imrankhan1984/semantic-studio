@@ -109,6 +109,17 @@ export function namespaceRow(ns: NamespaceCount): LegendRowWords {
   };
 }
 
+/**
+ * The namespaces the Legend lists: the server's, then every hidden one it no
+ * longer lists (the imports switched off, or an edit that left it one entity),
+ * at a count of 0. Without its row a filter that is on could only be taken off
+ * with all the others.
+ */
+export function listedWithHidden(listed: NamespaceCount[], hidden: ReadonlySet<string>): NamespaceCount[] {
+  const known = new Set(listed.map((ns) => ns.iri));
+  return [...listed, ...[...hidden].filter((iri) => !known.has(iri)).sort().map((iri) => ({ iri, name: iri, count: 0 }))];
+}
+
 /** The Other row: *Other (7 namespaces)* and its entity count (5.3 item 8). */
 export function otherRow(other: { namespaces: number; count: number }): LegendRowWords {
   const name = `Other (${other.namespaces.toLocaleString()} ${other.namespaces === 1 ? "namespace" : "namespaces"})`;

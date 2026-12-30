@@ -150,3 +150,13 @@ def test_either_form_matches():
     # The label matches though the local name would not, and the reverse.
     assert st.match(["kind of", "weird"], "property")["curie"] == "rdfs:subClassOf"
     assert st.match(["weird", "subClassOf"], "property")["curie"] == "rdfs:subClassOf"
+
+
+def test_an_accented_or_other_letter_is_kept_in_the_comparison():
+    """Dropped, two different words met on one key."""
+    from app.standard_terms import normalize
+
+    assert normalize("Catégorie de pièce") == "catégoriedepièce"
+    assert normalize("iésa") != normalize("isa")
+    assert normalize("部品_番号") == "部品番号"
+    assert normalize("Disjoint with") == "disjointwith" and normalize("rdf_type") == "rdftype"

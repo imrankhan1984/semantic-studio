@@ -79,6 +79,7 @@ import { own } from "../theme/kinds";
 import {
   MIN_DEGREE_CHOICES,
   NO_FILTERS,
+  listedWithHidden,
   namespaceRow,
   otherRow,
   type GraphFilters,
@@ -197,7 +198,8 @@ export default function Legend({
   const relations = relationOrder(edgeKinds);
   const hasOther = (otherNamespaces?.namespaces ?? 0) > 0;
   // 5.3 item 10: rows only when hiding one could leave something drawn.
-  const showNamespaces = namespaces.length >= 2 || hasOther;
+  const showNamespaces = namespaces.length >= 2 || hasOther || filters.hiddenNs.size > 0;
+  const listed = listedWithHidden(namespaces, filters.hiddenNs);
   if (kinds.length === 0) return null;
   const palette = PALETTES[theme];
 
@@ -290,7 +292,7 @@ export default function Legend({
             the full address only where the name is a prefix. */}
         {showNamespaces && <div className="legend-section">Namespaces — click to show/hide</div>}
         {showNamespaces &&
-          namespaces.map((ns) => {
+          listed.map((ns) => {
             const words = namespaceRow(ns);
             const hidden = filters.hiddenNs.has(ns.iri);
             return (

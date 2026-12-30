@@ -84,7 +84,9 @@ export function renameLine(answer: RenameUses, name: string): string | null {
 export function deleteUses(uses: FileUses[], name: string): { lead: string; rows: string[]; ending: string } {
   const total = totalUses(uses);
   const lead =
-    total === 1 ? `1 statement in another file uses ${name}:` : `${total} statements in other files use ${name}:`;
+    total === 1
+      ? `1 statement in another file uses ${name}:`
+      : `${total} statements in ${uses.length === 1 ? "another file" : "other files"} use ${name}:`;
   const rows = uses.map((u) => {
     const named = (u.sample ?? []).map((s) => s.label);
     return `${u.count} in ${fileName(u.file)}${named.length ? ` (${named.join(", ")})` : ""}`;

@@ -383,6 +383,7 @@ class Outcome:
         self.never = never or set()
         # owl-rl-warnings 5.6: [{source, name, items}], only for a finished run.
         self.unused = unused or []
+        self._unused_known = status == "done" or unused is not None
         self.shown = {f["t"] for listed in self.facts.values() for f in listed}
 
     # --- what the routes answer ---
@@ -418,9 +419,11 @@ class Outcome:
             "groups": [self._group(kind, 0) for kind in GROUPS],
             "importedFacts": self._group(IMPORTED, 0),
             "stale": self.stale(current),
-            # Absent unless the run finished: a run that timed out or was too
-            # large says nothing of what it used (owl-rl-warnings 5.6).
-            **({"unused": self._unused()} if self.status == "done" else {}),
+            # Read from the statements, not from the run, so a run stopped at
+            # its limit has them too: the model that times out on a slow
+            # machine is the one whose rules are worth naming. Absent for a
+            # set too large to run, which is not read for them.
+            **({"unused": self._unused()} if self._unused_known else {}),
         }
 
     def _unused(self) -> dict:

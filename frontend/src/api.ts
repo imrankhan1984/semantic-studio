@@ -1463,6 +1463,13 @@ export function getDependencyChanges(pid: string, iri: string): Promise<Dependen
   );
 }
 
+// One Changed row opened: each version's Turtle for the term (5.9).
+export function getChangedTerm(pid: string, iri: string, term: string): Promise<{ before: string; after: string }> {
+  return send(
+    projectUrl(pid, `/dependencies/changes?iri=${encodeURIComponent(iri)}&term=${encodeURIComponent(term)}`),
+  ).then((r) => handle<{ before: string; after: string }>(r));
+}
+
 // Take this version (5.8 item 4, 5.9 item 3): write the new pin, move the
 // imports view's key, change no statement. `sha256` is the version reviewed;
 // 409 if the source moved on since. Mutating, so it carries CLIENT_HEADER.

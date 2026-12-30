@@ -80,7 +80,7 @@ import re
 from contextlib import contextmanager
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -767,15 +767,20 @@ def project_dependencies(pid: str) -> list[dict]:
 
 
 @router.get("/{pid}/dependencies/changes")
-async def project_dependency_changes(pid: str, iri: str = "") -> dict:
+async def project_dependency_changes(
+    pid: str, iri: str = "", term: Optional[str] = Query(default=None, max_length=4096)
+) -> dict:
     """Review changes… (5.9): the pinned graph against the source's current
     one, by subject in the vocabulary's namespaces, at most 200 rows with the
     true total. A removed term carries its uses in this project, by file. `iri`
     is optional in the signature so a bad project id is 404 before it (the id
-    is checked first), never a 422 for a missing query."""
+    is checked first), never a 422 for a missing query. With `term`, that one
+    changed term instead: {before, after}, each version's Turtle for it."""
     def run() -> dict:
         with _errors():
             try:
+                if term is not None:
+                    return editing_service.dependency_changed_term(pid, iri, term)
                 return editing_service.dependency_changes(pid, iri)
             except KeyError as exc:
                 raise HTTPException(status_code=404, detail="That vocabulary is not pinned.") from exc

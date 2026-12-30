@@ -10,7 +10,7 @@ SUMMARY
     time, the ceiling, a failing worker), what goes stale, that a run
     changes nothing in the project, and the inferred edges the tree and the
     canvas are given. Plus the timing budgets of Section 10. owl-rl-warnings
-    5.6: the summary's `unused`, per source, 50 a page, absent after a
+    5.6: the summary's `unused`, per source, 50 a page, absent for a
     timeout or a set too large, and never read in the worker.
 
 BASIC IDEA
@@ -863,10 +863,11 @@ def test_an_imported_qudts_97_are_counted_by_source_fifty_at_a_time(shop, monkey
     assert [s["source"] for s in reason(shop)["unused"]["sources"]] == ["model"]
 
 
-def test_no_unused_line_after_a_timeout_or_a_set_too_large(shop, monkeypatch):
+def test_unused_rules_are_named_after_a_timeout_and_not_for_a_set_too_large(shop, monkeypatch):
     apply(shop, SHOP + UNUSED_RULE)
     monkeypatch.setattr(reasoning, "reason", lambda *a, **k: reasoning.RawResult("timedOut", message="Stopped."))
-    assert "unused" not in reason(shop)
+    late = reason(shop)
+    assert late["status"] == "timedOut" and late["unused"]["total"] == 1
     monkeypatch.setattr(reasoning, "MAX_STATEMENTS", 10)
     assert "unused" not in reason(shop)
 

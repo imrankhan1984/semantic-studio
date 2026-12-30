@@ -298,7 +298,21 @@ function Results({
   onSelect: (iri: string) => void;
 }) {
   if (result.status !== "done") {
-    return <p className="detail-note reasoning-ending">{result.sentence}</p>;
+    return (
+      <>
+        <p className="detail-note reasoning-ending">{result.sentence}</p>
+        {unusedLine(result.unused) && (
+          <Unused
+            key={`${token}|unused`}
+            projectId={projectId}
+            unused={result.unused!}
+            finished={false}
+            imports={imports}
+            onSelect={onSelect}
+          />
+        )}
+      </>
+    );
   }
   const facts = result.groups.reduce((sum, g) => sum + g.total, 0) + result.importedFacts.total;
   // What the run left out stands first, under the result's sentence, and
@@ -545,11 +559,13 @@ function Group({
 function Unused({
   projectId,
   unused,
+  finished = true,
   imports,
   onSelect,
 }: {
   projectId: string;
   unused: ReasoningUnused;
+  finished?: boolean;
   imports: boolean;
   onSelect: (iri: string) => void;
 }) {
@@ -558,7 +574,7 @@ function Unused({
   return (
     <section className="reasoning-unused">
       <p className="detail-note">
-        {unusedLine(unused)}{" "}
+        {unusedLine(unused, finished)}{" "}
         <button type="button" className="link-btn" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
           {SHOW_THEM}
         </button>

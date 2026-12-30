@@ -222,6 +222,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   // change list before an update, and taking the current version.
   getDependencies: () => api.getDependencies("prj-1"),
   getDependencyChanges: () => api.getDependencyChanges("prj-1", "http://example.org/v"),
+  getChangedTerm: () => api.getChangedTerm("prj-1", "http://example.org/v", "http://example.org/v#a"),
   takeDependency: () => api.takeDependency("prj-1", "http://example.org/v", "abc123"),
   // Both shapes of inspect (vocabularies-and-ontologies 5.3): JSON and a file.
   inspectVocabulary: () =>

@@ -134,7 +134,10 @@ export function BoxHead({ data }: { data: BoxData }) {
   return (
     <div className="canvas-box-head">
       <NameLine data={data} />
-      <span className="canvas-box-kind">{kindWord(data.node)}</span>
+      {/* Cut when the box is narrow, so the whole word is in the title too. */}
+      <span className="canvas-box-kind" title={kindWord(data.node)}>
+        {kindWord(data.node)}
+      </span>
     </div>
   );
 }

@@ -77,13 +77,15 @@ VOCAB_NAMES = {
 
 
 def normalize(name: str) -> str:
-    """The comparison form (5.2): NFKC, lower case, letters and digits only.
+    """The comparison form (5.2): NFKC, lower case, letters and digits only, of any alphabet.
 
     So a label, a local name and an invented variant all meet on one key:
     `Disjoint with` -> `disjointwith`, `is a` -> `isa`, `rdf_type` -> `rdftype`.
     """
     folded = unicodedata.normalize("NFKC", name).lower()
-    return re.sub(r"[^a-z0-9]+", "", folded)
+    # An accented letter is a letter: dropping it made two different words one
+    # ("isé a" was `isa`), and a name in another alphabet no name at all.
+    return re.sub(r"[\W_]+", "", folded)
 
 
 def terms() -> list[dict]:

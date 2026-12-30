@@ -409,6 +409,13 @@ def test_cf15_changed_restriction_filler_is_changed():
     changes = client.get(f"/api/projects/{dep['id']}/dependencies/changes", params={"iri": header}).json()
     assert changes["summary"] == "0 added, 0 removed, 0 relabeled, 1 changed."
     assert [c["iri"] for c in changes["changed"]] == [base + "Pump"]
+    # The row opened: each version's own words, the restriction inside.
+    url = f"/api/projects/{dep['id']}/dependencies/changes"
+    said = client.get(url, params={"iri": header, "term": base + "Pump"}).json()
+    assert "someValuesFrom" in said["before"] and "Motor" in said["before"] and "Gearbox" not in said["before"]
+    assert "Gearbox" in said["after"] and "@prefix" not in said["after"]
+    assert client.get(url, params={"iri": header, "term": base + "Nothing"}).status_code == 404
+    assert client.get(url, params={"iri": "http://x/unpinned", "term": base + "Pump"}).status_code == 404
 
 
 def test_cf15_untouched_union_domain_is_not_changed():

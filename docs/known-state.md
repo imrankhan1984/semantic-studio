@@ -3151,7 +3151,9 @@ EXPECTED OUTPUT
   vocabulary by its manifest id whichever way it resolved) under the model's
   lock, before the worker starts; `reasoning_worker.py` never imports `axioms`
   (`test_the_worker_never_reads_which_rules_it_does_not_use`). The summary
-  carries `unused` only for a run that finished; each source pages 50 at a
+  carries `unused` for a run that finished and for one stopped at its
+  limit (they are read from the statements before the run), never for a set too
+  large; each source pages 50 at a
   time through the existing `?group=unused:<source>` route. QUDT's 97
   (74 *at least*, 23 *exactly*) scan in about 17 ms, held under 100 ms by a
   `perf` test; QUDT brings SKOS, whose `skos:member` ranges over a class

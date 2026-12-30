@@ -660,6 +660,42 @@ def _label(graph: Graph, subject: URIRef) -> str:
     return label or str(subject).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
 
 
+def changed_term(projects, pid: str, manifest: dict, iri: str, term: str,
+                 parse_timeout: Optional[float] = None) -> dict:
+    """One Changed row opened (5.9): what each version says about ``term``, as
+    Turtle, its blank nodes with it. Asked for when the row opens, so the list
+    stays inside its budget whatever changed. KeyError when ``iri`` is not
+    pinned or neither version describes ``term``."""
+    dep = _dependency(manifest, iri)
+    if dep is None:
+        raise KeyError(iri)
+    pinned = pin_graph(projects.folder(pid), dep.get("sha256", ""), parse_timeout)
+    source = find_source(projects, iri, exclude_pid=pid)
+    current = None
+    if source is not None:
+        try:
+            _, current = _read_file(source.path)
+        except (ParseError, ParseTimeout, OSError):
+            current = None
+
+    def said(graph: Optional[Graph]) -> str:
+        if graph is None:
+            return ""
+        part = Graph(bind_namespaces="none")
+        for prefix, namespace in graph.namespaces():
+            part.bind(prefix, namespace)
+        for triple in graph.cbd(URIRef(term)):
+            part.add(triple)
+        # The prefixes are the reader's own vocabulary's; only the statements.
+        lines = part.serialize(format="turtle").splitlines() if len(part) else []
+        return "\n".join(l for l in lines if not l.startswith("@prefix")).strip()
+
+    before, after = said(pinned), said(current)
+    if not before and not after:
+        raise KeyError(term)
+    return {"before": before, "after": after}
+
+
 def _diff(pinned: Graph, current: Graph, spaces: tuple[str, ...]) -> tuple:
     """Added, removed, relabeled and changed terms between two versions, by
     subject in the vocabulary's namespaces. The ontology header itself is not a
