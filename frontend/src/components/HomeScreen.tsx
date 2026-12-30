@@ -89,6 +89,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { downloadDocumentation } from "../api";
 import { triggerDownload } from "../download";
 import { libraryEntries } from "../home/libraryOrder";
+import { dismissTour, offersTour, tourDismissed } from "../tour/steps";
+import { TourOffer } from "./GuidedTour";
 import LibraryHits, { foundSentence, useLibrarySearch } from "./LibraryHits";
 import OntologyCard from "./OntologyCard";
 import ProjectCard, { type ProjectActions } from "./ProjectsSection";
@@ -145,6 +147,8 @@ interface Props {
   /** Open a file with one of its terms selected: a pick from the search
    *  inside the library. */
   onOpenTerm?: (group: LibraryGroup, iri: string) => void;
+  /** Start the guided tour, offered here to somebody new (L-3). */
+  onStartTour?: () => void;
 }
 
 /** What Tab may land on inside the confirmation dialog. Same selector as
@@ -185,6 +189,7 @@ export default function HomeScreen({
   projects,
   onStartProject,
   onOpenTerm,
+  onStartTour,
 }: Props) {
   const [query, setQuery] = useState("");
   // DOC-1. The ontology whose documentation is being generated, the one waiting
@@ -412,6 +417,12 @@ export default function HomeScreen({
     [entries, needle],
   );
 
+  // Read once a visit: a finished tour or Not now ends the offer for good.
+  const [tourSeen, setTourSeen] = useState(tourDismissed);
+  const tourOffered =
+    !!onStartTour && !listsLoading && !error && !pendingMode &&
+    offersTour(ontologies, projects?.list.length ?? 0, tourSeen);
+
   const inside = useLibrarySearch(needle);
   const order = useMemo(() => entries.map((e) => e.id), [entries]);
   const found = foundSentence(inside.answer);
@@ -450,6 +461,18 @@ export default function HomeScreen({
         <div className="start-live" role="status" aria-live="polite">
           {announcement}
         </div>
+
+        {tourOffered && (
+          <TourOffer
+            onStart={onStartTour!}
+            onDismiss={() => {
+              dismissTour();
+              setTourSeen(true);
+              // The offer goes with its button: focus to where Home starts.
+              startTarget()?.focus();
+            }}
+          />
+        )}
 
         <section className="start-section" aria-labelledby="home-library-heading">
           <div className="home-library-head">

@@ -84,9 +84,12 @@ const FOCUSABLE =
 
 interface Props {
   onClose: () => void;
+  /** Start the guided tour (L-3); absent when the library holds no example
+   *  for it to run on. */
+  onTour?: () => void;
 }
 
-export default function AboutPanel({ onClose }: Props) {
+export default function AboutPanel({ onClose, onTour }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -169,6 +172,7 @@ export default function AboutPanel({ onClose }: Props) {
           </h2>
           <p className="about-purpose">{ABOUT.purpose}</p>
           <p className="about-description">{ABOUT.description}</p>
+          {onTour && <button onClick={onTour}>Take the tour</button>}
         </div>
 
         <hr className="about-rule" />

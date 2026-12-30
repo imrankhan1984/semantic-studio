@@ -229,6 +229,8 @@ import FilesPanel from "./components/FilesPanel";
 import FileTabs from "./components/FileTabs";
 import { filePath } from "./files/tree";
 import AboutPanel from "./components/AboutPanel";
+import GuidedTour from "./components/GuidedTour";
+import { dismissTour, tourFor } from "./tour/steps";
 import DetailPanel from "./components/DetailPanel";
 import ReasoningPanel, { ReasonControls } from "./components/ReasoningPanel";
 import { kindShownNotice, showToolsBody, showToolsTitle } from "./modeling/sentences";
@@ -2171,6 +2173,34 @@ export default function App() {
     if (projectStore.getSnapshot().project) exitProject(go);
     else guardEditor(go);
   };
+  // The guided tour (L-3): each step opens its page on the example, through
+  // the same door as every other way out, so unapplied text and unsaved
+  // changes are asked about first and a *Stay* leaves the tour where it was.
+  const tour = useMemo(() => tourFor(ontologies), [ontologies]);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const goTour = (index: number) => {
+    const step = tour?.steps[index];
+    if (!tour || !step) return;
+    exitProject(() => {
+      // Seen from its first step, so Home, the last one, does not offer it.
+      dismissTour();
+      setTourStep(index);
+      if (step.mode === "home") {
+        setPendingMode(null);
+        setMode("home");
+        return;
+      }
+      if (step.select && activeIdRef.current !== tour.ontologyId) pendingSelection.current = step.select;
+      else setSelected(step.select ?? null);
+      enterMode(tour.ontologyId, step.mode);
+    });
+  };
+  const endTour = () => {
+    setTourStep(null);
+    // The card goes with its button: focus to the page's own tab.
+    document.querySelector<HTMLElement>('.main-nav [role="tab"][aria-selected="true"]')?.focus();
+  };
+
   // openProjectById answers after an await, when this render's closures are old.
   const onOpenFileRef = useRef(onOpenFile);
   onOpenFileRef.current = onOpenFile;
@@ -2619,12 +2649,17 @@ export default function App() {
           onOpenDialog={openDialog}
           onStartProject={(id) => setNewProject({ source: id })}
           onOpenTerm={openTerm}
+          onStartTour={() => goTour(0)}
           projects={{
             list: projects,
             loading: projectsLoading,
             error: projectsError,
             busyId: projectBusyId,
-            onNew: () => setNewProject({}),
+            onNew: () => {
+              // What the tour's last step asks for: its work is done.
+              setTourStep(null);
+              setNewProject({});
+            },
             onOpen: openProjectById,
             onRename: onRenameProject,
             onChangeKind: (pid) => setChangingKind(projects.find((p) => p.id === pid) ?? null),
@@ -3002,7 +3037,22 @@ export default function App() {
         )}
       </footer>
 
-      {aboutOpen && <AboutPanel onClose={closeAbout} />}
+      {aboutOpen && (
+        <AboutPanel
+          onClose={closeAbout}
+          onTour={
+            tour
+              ? () => {
+                  setAboutOpen(false);
+                  goTour(0);
+                }
+              : undefined
+          }
+        />
+      )}
+      {tour && tourStep !== null && (
+        <GuidedTour tour={tour} index={tourStep} onGo={goTour} onEnd={endTour} />
+      )}
 
       {settingsTab && (
         <SettingsDialog

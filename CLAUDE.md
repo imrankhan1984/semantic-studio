@@ -57,7 +57,7 @@ app writes into the real per-user ontology library.
 
 ```bash
 cd backend  && python -m pytest tests    # 2656 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2386 tests, vitest
+cd frontend && npm run test              # 2393 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -310,6 +310,8 @@ frontend/src/
                      (D-109), and contrast.ts, the WCAG ratio its tests use
   loadWords.ts       The Load dialog's step sentences, the expected time,
                      a Cancel's two endings, and the load id (load-progress)
+  tour/              The guided tour's steps and rules (L-3): which example it
+                     runs on, when Home offers it
   statusWords.ts     The status bar's words: Home's count, format names,
                      and statementCount, the one place *statements* is said
   limitWords.ts      Settings → Limits' words and its one rule: which typed
@@ -343,7 +345,7 @@ release/             The Windows release: the start file, README.txt,
 docs/known-state.md  Why each load-bearing rule below exists
 ```
 
-`sparql/`, `explore/`, `home/`, `projects/`, `modeling/`, `reasoning/`, `explain/`, `naming/`, `checks/`, `vocabularies/` and `files/` are the same idea eleven times: logic a
+`sparql/`, `explore/`, `home/`, `projects/`, `modeling/`, `reasoning/`, `explain/`, `naming/`, `checks/`, `vocabularies/`, `files/` and `tour/` are the same idea twelve times: logic a
 component needs, kept out of the component so it can be tested without
 rendering. `removalPrompt.ts`, `sourceTarget.ts`, `networkWords.ts`, `connectionWords.ts`, `statusWords.ts`, `limitWords.ts`, `referenceWords.ts`,
 `links.ts` and `catalogue.ts` are the same idea for one function and one constant. Prefer this
@@ -670,6 +672,7 @@ leaves one behind.
 - `describeContents` interpolates nothing from the ontology. [starting panel]
 - `removalPrompt`: `null` is not `0`, and the zero case keeps its exact sentence. [saved queries go]
 - Focus a disabled control drops is restored in an effect or given to its partner. [saved queries go]
+- The tour walks the real pages through `exitProject`, never a copy of them; its card is a region, not a dialog, and marks its part with `data-tour-here`, never a class React owns (L-3). [Guided tour]
 - A card draws no graph thumbnail; Home is cards only, and a saved layout choice is ignored. [Home and header]
 - Home renders no context row; every other page keeps it. [Home and header]
 - `.onto-menu[hidden] { display: none }` stays. [card grid]

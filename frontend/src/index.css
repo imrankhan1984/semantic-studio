@@ -750,6 +750,74 @@ select:focus {
   color: var(--text-dim);
 }
 
+/* The guided tour (L-3): the offer on Home, and the card. */
+.tour-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+}
+
+.tour-offer p {
+  flex: 1 1 320px;
+  margin: 0;
+}
+
+/* Bottom left, clear of what the steps point at: the details and the query
+   are on the right, the zoom buttons at the graph's right. Under the dialogs. */
+.tour-card {
+  position: fixed;
+  left: 48px;
+  bottom: 44px;
+  z-index: 50;
+  width: 340px;
+  max-width: calc(100vw - 64px);
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.28);
+  font-size: var(--fs-sm);
+}
+
+.tour-card h2 {
+  margin: 2px 0 6px;
+  font-size: var(--fs-lg);
+}
+
+.tour-card p {
+  margin: 0 0 8px;
+}
+
+.tour-card .tour-count {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-tour-here] {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* Blue buttons fill this one to its edge, so the outline stands off it. */
+.home-actions[data-tour-here] {
+  outline-offset: 4px;
+}
+
 /* The live region is empty most of the time. It still occupies the flow rather
    than being display:none, because a region that is hidden when the text
    arrives is not reliably announced. */

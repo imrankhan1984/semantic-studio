@@ -4784,3 +4784,47 @@ describe("App: a term found from Home (library-search 5.4, U-14)", () => {
     expect(getNeighborhood).toHaveBeenCalledWith("o1", "http://x/undrawn", undefined, false);
   });
 });
+
+describe("App: the guided tour (guided-tour, L-3)", () => {
+  const SPACE = {
+    ...SUMMARY, id: "ont-space", name: "Space Exploration", source: "example",
+    example: { key: "space", purpose: "Every feature, one ontology." },
+  };
+  const click = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+  const page = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")?.textContent;
+  const title = () => document.querySelector("#tour-heading")?.textContent;
+
+  beforeEach(() => {
+    localStorage.removeItem("semantic-studio-tour");
+    listOntologies.mockResolvedValue([SPACE]);
+  });
+
+  it("walks the real pages on the example, ends at Home, and is not offered again", async () => {
+    await renderApp();
+    await click("Start the tour");
+    expect([page(), title()]).toEqual(["Explore", "An ontology is a map"]);
+    await click("Next");
+    expect(getNodeDetails).toHaveBeenCalledWith("ont-space", "http://example.org/space#Planet", false);
+    await click("Next");
+    expect(page()).toBe("Query");
+    await click("Next");
+    expect(page()).toBe("View");
+    await click("Next");
+    expect(page()).toBe("Home");
+    expect(screen.queryByRole("button", { name: "Start the tour" })).toBeNull();
+    await click("Finish");
+    expect(document.querySelector(".tour-card")).toBeNull();
+    expect(document.activeElement?.textContent).toBe("Home");
+  });
+
+  it("Not now ends the offer for good and leaves the focus on Home; About still starts it", async () => {
+    await renderApp();
+    await click("Not now");
+    expect(screen.queryByRole("button", { name: "Start the tour" })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    await click("About");
+    await click("Take the tour");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    expect(title()).toBe("An ontology is a map");
+  });
+});
