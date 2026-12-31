@@ -86,7 +86,7 @@ function stepsFor(name: string, space: boolean): TourStep[] {
     },
     {
       title: "Now make your own",
-      text: "Examples are read-only, so nothing here can break. New project gives you a small model to change: draw it on the Edit page, or write it as text. Both change the same file.",
+      text: "Examples are read-only, so nothing here can break. New project gives you a small model to change: draw it on the Edit page, or write it as text. Both change the same file. An AI agent can help too: Settings, Agents shows how.",
       attempt: "Choose New project when you are ready.",
       mode: "home",
       target: ".home-actions",

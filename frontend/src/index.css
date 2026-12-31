@@ -4072,6 +4072,37 @@ button.legend-row:hover {
 }
 
 /* Settings → Agents (agent-access 5.5). */
+.agents-tutorial {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+}
+
+.agents-tutorial summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.agents-tutorial ol {
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.agents-tutorial ol > li + li {
+  margin-top: 10px;
+}
+
+.agents-tutorial p {
+  margin: 2px 0 0;
+}
+
+.agents-tutorial ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
 .agents-switch,
 .agents-list label {
   display: inline-flex;
@@ -8383,4 +8414,141 @@ kbd {
   color: var(--text);
   font: inherit;
   resize: vertical;
+}
+
+/* Home's groups (home-recent 5.2). */
+.home-group {
+  margin: 0 0 14px;
+}
+
+.home-group-heading {
+  margin: 0 0 8px;
+}
+
+.home-group-toggle {
+  padding: 4px 6px 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-rows[hidden],
+.onto-grid[hidden] {
+  display: none;
+}
+
+.home-rows .project-card {
+  padding: 8px 12px;
+}
+
+.home-rows .onto-head {
+  flex: 1 1 220px;
+}
+
+.home-rows .project-kind,
+.home-rows .project-folder,
+.home-rows .project-data,
+.home-rows .project-meta {
+  margin: 0;
+}
+
+.home-rows .project-folder {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-rows .project-meta {
+  flex: 0 0 auto;
+}
+
+.home-rows .project-meta span + span {
+  display: none;
+}
+
+.home-show-all {
+  align-self: flex-start;
+}
+
+/* Query's tabs (query-results 5.1). */
+.query-tabs {
+  margin: 0 -14px;
+}
+
+.query-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.query-tabpanel[hidden] {
+  display: none;
+}
+
+/* The table takes what the query leaves and scrolls inside it, its heading
+   kept; never less than some rows on a short window. */
+.query-results {
+  flex: 1 1 260px;
+  min-height: 260px;
+}
+
+.query-results > .results {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.query-results .results-scroll {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+.address-dialog input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+}
+
+.address-dialog code {
+  overflow-wrap: anywhere;
+}
+
+/* While the answers are read the query keeps a few lines: at 720 px it left
+   them two rows. Its text still scrolls, and Build gives the room back. */
+.query-pinned.reading .sparql-textarea {
+  min-height: 0;
+  height: 5.6em;
+}
+
+.query-pinned.reading .sparql-preview {
+  max-height: 6em;
+  overflow-y: auto;
+}
+
+.query-panel > .query-together,
+.query-pinned .query-toolbar {
+  margin-bottom: 0;
+}
+
+/* It opens from the project's header, whose words never wrap. */
+.address-dialog {
+  white-space: normal;
+}
+
+.confirm-dialog.address-dialog {
+  width: 580px;
+  top: 6vh;
+  max-height: 88vh;
 }

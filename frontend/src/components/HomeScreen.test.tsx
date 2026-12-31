@@ -36,7 +36,7 @@ EXPECTED OUTPUT
 ================================================================================
 */
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import HomeScreen, { type HomeProjects } from "./HomeScreen";
 import { CATALOGUE } from "../catalogue";
@@ -331,7 +331,7 @@ describe("HomeScreen library", () => {
     expect(buttons.every((b) => b.classList.contains("primary"))).toBe(true);
   });
 
-  it("puts the person's projects and files first, newest first, then the examples, then the references (AC-7; reference-ontologies AC-2)", () => {
+  it("the examples on top, then the projects last used first, then the files (home-recent 5.2)", () => {
     const files: OntologySummary[] = [
       { ...summaries(1)[0], id: "f-old", name: "Old file", addedAt: "2026-01-05T09:00:00Z" },
       { ...summaries(1)[0], id: "f-new", name: "New file", addedAt: "2026-10-10T09:00:00Z" },
@@ -346,28 +346,44 @@ describe("HomeScreen library", () => {
       ]),
     });
     expect(shownNames()).toEqual([
-      "Newest project",
-      "New file",
-      "Mid project",
-      "Old file",
       "Space Exploration",
       "The Lord of the Rings",
       "FOAF (Friend of a Friend)",
       "QUDT",
+      "Newest project",
+      "Mid project",
+      "New file",
+      "Old file",
     ]);
+    // With work of one's own the examples start folded, and a fold is kept.
+    const toggle = (name: RegExp) => screen.getByRole("button", { name });
+    expect(toggle(/^Examples and references \(4\)/).getAttribute("aria-expanded")).toBe("false");
+    expect(toggle(/^Recent projects \(2\)/).getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle(/Recent projects/));
+    fireEvent.click(toggle(/Examples and references/));
+    cleanup();
+    renderScreen({ ontologies: EXAMPLES, projects: projects([project("prj-a", "Mid project", "2026-06-01T09:00:00Z")]) });
+    expect(toggle(/Recent projects/).getAttribute("aria-expanded")).toBe("false");
+    expect(toggle(/Examples and references/).getAttribute("aria-expanded")).toBe("true");
+    // A search looks everywhere, folded or not.
+    type("mid");
+    expect(toggle(/Recent projects/).getAttribute("aria-expanded")).toBe("true");
+    localStorage.removeItem("semantic-studio-home-folds");
   });
 
-  it("a reference ontology's card says Reference where an example's says Example (reference-ontologies 5.2)", () => {
-    renderScreen({ ontologies: EXAMPLES });
-    const chips = cards().map((card) =>
-      [...card.querySelectorAll(".onto-chips li")].map((li) => li.textContent).filter((t) => t === "Example" || t === "Reference"),
-    );
-    expect(chips).toEqual([["Example"], ["Example"], ["Reference"], ["Reference"]]);
+  it("a project opened is used later than one changed, says when, and eight are shown before Show all", () => {
+    const many = Array.from({ length: 10 }, (_, i) => project(`prj-${i}`, `P${i}`, `2026-10-${String(i + 1).padStart(2, "0")}T09:00:00Z`));
+    renderScreen({ ontologies: [], projects: projects([...many.slice(1), { ...many[0], openedAt: "2026-11-01T09:00:00Z" }]) });
+    expect(shownNames().slice(0, 2)).toEqual(["P0", "P9"]);
+    expect(cards()).toHaveLength(8);
+    expect(cards()[0].textContent).toContain("Opened ");
+    fireEvent.click(screen.getByRole("button", { name: "Show all 10 projects" }));
+    expect(cards()).toHaveLength(10);
   });
 
   it("an example card says Example and its purpose, and every library card says Read-only", () => {
     renderScreen({ ontologies: [summaries(1)[0], EXAMPLES[0]] });
-    const [file, space] = cards();
+    const [space, file] = cards();
     expect(space.textContent).toContain("Example");
     expect(space.querySelector(".onto-summary")!.textContent).toBe("What Space Exploration is for.");
     expect(space.textContent).not.toContain("Added");
@@ -387,7 +403,8 @@ describe("HomeScreen library", () => {
     });
     expect(cards()).toHaveLength(10);
     expect(document.querySelector(".onto-grid-rows")).toBeNull();
-    expect(cards().some((c) => c.classList.contains("onto-row"))).toBe(false);
+    // The projects alone are rows, whatever the library's size (home-recent 5.2).
+    expect(cards().filter((c) => c.classList.contains("onto-row"))).toHaveLength(3);
   });
 
   it("opening Home makes no request, examples included (AC-7, Section 10)", () => {
@@ -432,7 +449,7 @@ describe("HomeScreen search", () => {
 
     type("space");
 
-    expect(shownNames()).toEqual(["Space notes", "Space Exploration"]);
+    expect(shownNames()).toEqual(["Space Exploration", "Space notes"]);
   });
 
   it("no match shows a message and leaves the file routes", () => {
@@ -1005,5 +1022,23 @@ describe("HomeScreen documentation dialog (rework)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Generate documentation" }));
     });
     expect(downloadDocumentation).toHaveBeenCalledWith("inst1", false);
+  });
+});
+
+describe("the offer to work with an agent (agent-tutorial 5.2)", () => {
+  const PROJECT = project("prj-1", "Shop", "2026-12-30T09:00:00Z");
+
+  it("comes with the first project, opens the tutorial, and goes for good", () => {
+    localStorage.clear();
+    const onShowAgents = vi.fn();
+    const first = renderScreen({ onShowAgents, projects: projects([]) });
+    expect(screen.queryByRole("region", { name: "AI agents" })).toBeNull();
+    first.unmount();
+    const second = renderScreen({ onShowAgents, projects: projects([PROJECT]) });
+    fireEvent.click(screen.getByRole("button", { name: "Show me how" }));
+    expect(onShowAgents).toHaveBeenCalledTimes(1);
+    second.unmount();
+    renderScreen({ onShowAgents, projects: projects([PROJECT]) });
+    expect(screen.queryByRole("region", { name: "AI agents" })).toBeNull();
   });
 });

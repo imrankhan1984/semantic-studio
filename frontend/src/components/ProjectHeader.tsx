@@ -58,6 +58,7 @@ EXPECTED OUTPUT
 
 import { useEffect, useId, useRef, useState } from "react";
 import { addShapesDocument, getLanguageReport } from "../api";
+import AddressDialog from "./AddressDialog";
 import DescriptionDialog from "./DescriptionDialog";
 import { validLanguageTag } from "../projects/form";
 import { filePath } from "../files/tree";
@@ -90,7 +91,7 @@ interface Props {
   canvas?: { on: boolean; onToggle: () => void } | null;
 }
 
-type MenuAction = "language" | "description" | "shapes" | "copy" | "canvas" | "close";
+type MenuAction = "language" | "description" | "shapes" | "copy" | "canvas" | "close" | "addresses";
 
 /** A text field owns its own undo (Section 6). */
 function inTextField(target: EventTarget | null): boolean {
@@ -132,6 +133,7 @@ export default function ProjectHeader({
   const langPanel = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [addressing, setAddressing] = useState(false);
   const [describing, setDescribing] = useState(false);
   // The project's description is its first ontology file's header.
   const model = primaryDocument(state.documents);
@@ -233,7 +235,8 @@ export default function ProjectHeader({
         await addShapesDocument(project.id);
         await projectStore.reload();
       });
-    } else if (action === "copy") onSaveCopy();
+    } else if (action === "addresses") guard(() => setAddressing(true));
+    else if (action === "copy") onSaveCopy();
     else if (action === "canvas") canvas?.onToggle();
     else onClose();
   };
@@ -341,7 +344,7 @@ export default function ProjectHeader({
           aria-expanded={menuOpen}
           aria-controls={menuId}
           aria-label="More project actions"
-          title="Language, Description, Save a copy, Show canvas, Close project"
+          title="Language, Description, Change addresses, Save a copy, Show canvas, Close project"
           onClick={() => {
             setLangOpen(false);
             setMenuOpen((open) => !open);
@@ -387,6 +390,11 @@ export default function ProjectHeader({
               </button>
             </li>
           )}
+          <li role="none">
+            <button type="button" role="menuitem" tabIndex={-1} onClick={() => chooseMenu("addresses")}>
+              Change addresses…
+            </button>
+          </li>
           <li role="none">
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => chooseMenu("copy")}>
               Save a copy
@@ -497,6 +505,19 @@ export default function ProjectHeader({
         </div>
       </div>
 
+      {addressing && (
+        <AddressDialog
+          project={project}
+          onDone={async (terms) => {
+            await projectStore.reload();
+            projectStore.say(`${terms.toLocaleString("en-US")} addresses changed and saved. Undo takes them back.`);
+          }}
+          onClose={() => {
+            setAddressing(false);
+            langButton.current?.focus();
+          }}
+        />
+      )}
       {describing && model?.header && (
         <DescriptionDialog
           ontologyId={model.ontologyId}

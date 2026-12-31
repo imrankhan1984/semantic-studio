@@ -108,3 +108,29 @@ it("asks before it removes an agent", async () => {
   await press(screen.getByRole("button", { name: "Remove Claude now" }));
   expect(calls).toEqual(["remove a1"]);
 });
+
+it("teaches four steps, ticks each only once it happened, and copies a request that names the project", async () => {
+  const written: string[] = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => void written.push(t) } });
+  await open();
+  const guide = screen.getByText("How to work with an agent, in four steps").closest("details")!;
+  expect(guide.open).toBe(true);
+  // A refused request in the log is not a request that worked.
+  expect(guide.textContent).not.toContain("✓ Done");
+  fireEvent.change(screen.getByLabelText("Connect an agent named"), { target: { value: "Claude" } });
+  await press(screen.getByRole("button", { name: "Connect" }));
+  await choose("propose");
+  expect(guide.textContent!.match(/✓ Done/g)).toHaveLength(2);
+  await press(screen.getByRole("button", { name: /^Copy: Review my Semantic Studio project Shop/ }));
+  expect(written[0]).toContain("Shop");
+  // The person asks in the agent's window, then comes back to this one.
+  state.activity.push({ at: "2026-12-31T10:05:00Z", agent: "Claude", tool: "review_model", target: "Shop", ok: true });
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  expect(guide.textContent!.match(/✓ Done/g)).toHaveLength(3);
+});
+
+it("folds the tutorial once an agent has been here", async () => {
+  state.agents = [{ id: "a1", name: "Claude", createdAt: "2026-12-31T10:00:00Z", lastUsedAt: "2026-12-31T10:01:00Z" }];
+  await open();
+  expect(screen.getByText("How to work with an agent, in four steps").closest("details")!.open).toBe(false);
+});

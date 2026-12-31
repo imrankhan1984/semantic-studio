@@ -261,7 +261,7 @@ from .projects import (
     split_document_id,
     valid_lang,
 )
-from . import axioms, checks, contradictions, examples, lexical, modeling_checks, naming, reasoning, references, sentences, settings, shacl, shapes_form, standard_terms, vocabularies
+from . import addresses, axioms, checks, contradictions, examples, lexical, modeling_checks, naming, reasoning, references, sentences, settings, shacl, shapes_form, standard_terms, vocabularies
 from .canvas import build_canvas, restrict, with_inferred, with_placed
 from .imports import MergedView, imports_service, load_state
 from .snapshots import SnapshotService
@@ -692,6 +692,9 @@ class Step:
     # took off this file's canvas, (iri, position, shown), put back on undo
     # and taken off again on redo.
     dropped: Optional[tuple] = None
+    # (old start, new start) of a change of every address (addresses.py): what
+    # undo and redo change beside the files, and then save.
+    rebased: Optional[tuple] = None
 
 
 @dataclass
@@ -5486,8 +5489,23 @@ class EditingService:
             else:
                 self._undo_step(document, step)
                 result = {"revision": document.ontology.revision, "label": step.label, "state": document.state()}
+            if step.rebased and "dropped" not in result:
+                addresses.beside(self, pid, *reversed(step.rebased))
+                result = self._after_rebase(pid, document, step)
         self._settle_group_imports(document, step, result)
         return result
+
+    def _after_rebase(self, pid: str, document: OpenDocument, step: Step) -> dict:
+        """The files saved with what changed beside them, or closing without
+        saving would leave a project whose manifest names one address and
+        whose files another."""
+        for each in self._open[pid].values():
+            if each.dirty:
+                self.save(pid, each.doc, confirm_rewrite=True)
+        return {
+            "revision": document.ontology.revision, "label": step.label, "state": document.state(),
+            "documents": self._documents_json(list(self._open[pid].values())),
+        }
 
     def _keep_lock(self, pid: str, change: Change) -> None:
         """A renamed term stays locked against agents (agent-proposals 5.6).
@@ -5531,6 +5549,9 @@ class EditingService:
             else:
                 self._redo_step(document, step)
                 result = {"revision": document.ontology.revision, "label": step.label, "state": document.state()}
+            if step.rebased and "dropped" not in result:
+                addresses.beside(self, pid, *step.rebased)
+                result = self._after_rebase(pid, document, step)
         self._settle_group_imports(document, step, result)
         return result
 

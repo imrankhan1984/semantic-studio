@@ -61,7 +61,7 @@ sharing it on a network.
 | To | Read |
 | --- | --- |
 | Learn each page and feature | [User guide](docs/user-guide.md) |
-| Connect Claude or another AI agent | [AI agents](docs/agents.md) |
+| Connect Claude or another AI agent, with a five-minute tutorial | [AI agents](docs/agents.md) |
 | Set limits, a company proxy or certificates, or find your files | [Settings, network and data](docs/settings-and-data.md) |
 | Run it from source, or change the code | [Development](docs/development.md) |
 

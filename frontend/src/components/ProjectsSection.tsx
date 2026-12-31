@@ -85,6 +85,16 @@ function changedOn(iso: string): string {
   return `Changed ${date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
+/** When it was last opened here, else when it was changed. */
+function lastUsed(project: ProjectSummary): string {
+  const date = project.openedAt ? new Date(project.openedAt) : null;
+  if (!date || Number.isNaN(date.getTime())) return changedOn(project.updatedAt);
+  const today = date.toDateString() === new Date().toDateString();
+  return today
+    ? `Opened today, ${date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
+    : `Opened ${date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+}
+
 function plural(n: number | undefined, one: string, many: string): string {
   const count = n ?? 0;
   return `${count.toLocaleString()} ${count === 1 ? one : many}`;
@@ -167,8 +177,14 @@ export default function ProjectCard({
               {project.name}
             </h3>
           </div>
-          <p className="project-missing">{missingLine(project.folder ?? "")}</p>
-          <div className="onto-verbs">
+          <p className="project-missing">
+            {project.unreadable
+              ? `Its project.json cannot be read, so it cannot be opened. The folder is ${project.folder ?? ""}.`
+              : missingLine(project.folder ?? "")}
+          </p>
+          {/* One of the app's own is in its own folder: nothing to locate,
+              and nothing is deleted that cannot be read. */}
+          <div className="onto-verbs" hidden={project.unreadable}>
             <button
               ref={openRef}
               className="primary"
@@ -303,7 +319,7 @@ export default function ProjectCard({
           </p>
         ))}
         <p className="project-meta">
-          <span>{changedOn(project.updatedAt)}</span>
+          <span>{lastUsed(project)}</span>
           <span>{project.documents.map((d) => d.file).join(", ")}</span>
         </p>
         <div className="onto-verbs">

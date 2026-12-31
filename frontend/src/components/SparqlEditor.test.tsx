@@ -132,6 +132,8 @@ async function setup(props: Partial<ComponentProps<typeof QueryPanel>> = {}, sta
 }
 
 const textarea = () => screen.getByRole("textbox", { name: "SPARQL query text" }) as HTMLTextAreaElement;
+/** The Saved tab, where a saved or stored query is opened from. */
+const openSavedTab = () => fireEvent.click(screen.getByRole("tab", { name: /^Saved/ }));
 const editButton = () => screen.getByRole("button", { name: "Edit as text" });
 
 function type(value: string) {
@@ -348,6 +350,7 @@ describe("a text query from nothing (AC-7; query-page-rework 5.3, AC-5)", () => 
       { id: "q1", name: "Bonds", ontologyId: "ont-1", ontologyName: "o", state: null, sparql: text, mode: "text", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" },
     ]);
     await setup({}, null);
+    openSavedTab();
     await waitFor(() => expect(screen.getByRole("button", { name: "Bonds" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Bonds" }));
     expect(textarea().value).toBe(text);
@@ -365,6 +368,7 @@ describe("Add PREFIX (query-page-rework 5.3, AC-6)", () => {
       { id: "q1", name: "Mine", ontologyId: "ont-1", ontologyName: "o", state: null, sparql: text, mode: "text", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" },
     ]);
     await setup({}, null);
+    openSavedTab();
     await waitFor(() => expect(screen.getByRole("button", { name: "Mine" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Mine" }));
   }
@@ -568,6 +572,7 @@ describe("saved text queries (AC-9, AC-10)", () => {
     const oldRow = screen.getByText("Old visual").closest(".saved-row") as HTMLElement;
     expect(oldRow.querySelector(".saved-mode")).toBeNull();
 
+    openSavedTab();
     fireEvent.click(screen.getByRole("button", { name: "My union" }));
     expect(textarea().value).toBe(SAVED_TEXT.sparql);
     expect(builder.openQuery).toEqual({ id: SAVED_TEXT.id, name: SAVED_TEXT.name });
@@ -583,6 +588,7 @@ describe("saved text queries (AC-9, AC-10)", () => {
     api.listSavedQueries.mockResolvedValue([SAVED_OLD]);
     await setup({}, null);
     await waitFor(() => expect(screen.getByText("Old visual")).toBeTruthy());
+    openSavedTab();
     fireEvent.click(screen.getByRole("button", { name: "Old visual" }));
     expect(builder.state.distinct).toBe(false);
     expect(builder.state.steps).toEqual(STATE.steps);
@@ -632,6 +638,7 @@ describe("queries stored in the file (AC-11)", () => {
     api.getEmbeddedQueries.mockResolvedValue({ queries: QUERIES, total: 3, truncated: false });
     await setup({}, null);
 
+    openSavedTab();
     const toggle = await screen.findByRole("button", { name: /Queries in this file \(3\)/ });
     // Nothing is fetched until the list is opened.
     expect(api.getEmbeddedQueries).not.toHaveBeenCalled();
@@ -653,6 +660,7 @@ describe("queries stored in the file (AC-11)", () => {
     expect(api.runSparql).toHaveBeenCalledWith("ont-1", QUERIES[0].text, false);
 
     // An update opens read-only with Run disabled and its reason as the label.
+    openSavedTab();
     fireEvent.click(screen.getByRole("button", { name: "Person shape" }));
     expect(textarea().value).toBe(QUERIES[1].text);
     expect(textarea().readOnly).toBe(true);
@@ -666,6 +674,7 @@ describe("queries stored in the file (AC-11)", () => {
     }
 
     // A text cut at 100 KB is not the author's query and does not run.
+    openSavedTab();
     fireEvent.click(screen.getByRole("button", { name: "Long one" }));
     expect(screen.getByRole("button", { name: `Run. ${CUT_SHORT}` })).toHaveProperty("disabled", true);
 
@@ -683,6 +692,7 @@ describe("queries stored in the file (AC-11)", () => {
     api.getEmbeddedQueries.mockImplementation(() => new Promise((r) => (answer = r)));
     const { rerender } = render(<Harness />);
     await waitFor(() => expect(builder.schema).not.toBeNull());
+    openSavedTab();
     await act(async () =>
       fireEvent.click(await screen.findByRole("button", { name: /Queries in this file/ })),
     );
@@ -692,6 +702,7 @@ describe("queries stored in the file (AC-11)", () => {
     await waitFor(() => expect(builder.schema).not.toBeNull());
     // Reopened on the new view: its own request is now pending too. The list
     // is open, so a stale answer that got through would be on screen.
+    openSavedTab();
     await act(async () =>
       fireEvent.click(await screen.findByRole("button", { name: /Queries in this file/ })),
     );
@@ -706,6 +717,7 @@ describe("queries stored in the file (AC-11)", () => {
     api.getQuerySchema.mockResolvedValue({ ...SCHEMA, embeddedQueryCount: 250 });
     api.getEmbeddedQueries.mockResolvedValue({ queries: QUERIES, total: 250, truncated: true });
     await setup({}, null);
+    openSavedTab();
     await act(async () => fireEvent.click(await screen.findByRole("button", { name: /Queries in this file/ })));
     expect(await screen.findByText("Showing 3 of 250.")).toBeTruthy();
   });
@@ -722,6 +734,7 @@ describe("hostile text (AC-14)", () => {
       truncated: false,
     });
     await setup({}, null);
+    openSavedTab();
     await act(async () => fireEvent.click(await screen.findByRole("button", { name: /Queries in this file/ })));
     fireEvent.click(await screen.findByRole("button", { name: HOSTILE }));
 
@@ -873,6 +886,7 @@ describe("the help line and Add PREFIX at their edges (query-page-rework 5.3)", 
       { id: "q1", name: "Mine", ontologyId: "ont-1", ontologyName: "o", state: null, sparql: "SELECT ?b WHERE { ?b a :Bond }", mode: "text", createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" },
     ]);
     await setup({}, null);
+    openSavedTab();
     await waitFor(() => expect(screen.getByRole("button", { name: "Mine" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Mine" }));
     api.runSparql.mockRejectedValueOnce(new Error("Could not parse the SPARQL query: Unknown namespace prefix : "));

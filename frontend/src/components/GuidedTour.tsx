@@ -36,6 +36,22 @@ const HERE = "data-tour-here";
 const LOOK_EVERY_MS = 200;
 const LOOK_TIMES = 25;
 
+/** Home's one line about agents, in the tour offer's place and shape. */
+export function AgentOffer({ onShow, onDismiss }: { onShow: () => void; onDismiss: () => void }) {
+  return (
+    <section className="tour-offer" aria-label="AI agents">
+      <p>
+        <strong>Work with an AI agent.</strong> Claude or another agent can review your projects and propose changes for
+        you to accept.
+      </p>
+      <button onClick={onShow}>Show me how</button>
+      <button className="ghost" onClick={onDismiss}>
+        Not now
+      </button>
+    </section>
+  );
+}
+
 export function TourOffer({ onStart, onDismiss }: { onStart: () => void; onDismiss: () => void }) {
   return (
     <section className="tour-offer" aria-label="Guided tour">

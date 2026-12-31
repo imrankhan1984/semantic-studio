@@ -1978,6 +1978,8 @@ export default function App() {
           // (5.4), so a learner starts where the building is done.
           enterMode(oid, "hierarchy");
           then?.();
+          // It is the last opened now, and Home's list is in that order.
+          void refreshProjects();
         } catch (e: unknown) {
           failed(e);
         } finally {
@@ -1992,7 +1994,7 @@ export default function App() {
       if (current) exitProject(() => void go());
       else void go();
     },
-    [enterMode, exitProject],
+    [enterMode, exitProject, refreshProjects],
   );
 
   // A library ontology opened while a project is open leaves the project.
@@ -2092,7 +2094,8 @@ export default function App() {
   // Open project folder… and Locate… (projects-anywhere 5.4, 5.5 item 2).
   // A refusal (a folder the rules refuse, a project.json that fails a
   // field) keeps the browser open with its sentence: the rejection is
-  // FolderBrowser's to show. A folder already on Home focuses its card.
+  // FolderBrowser's to show. A project chosen is a project opened, on Home
+  // already or not.
   const onFolderChosen = async (path: string) => {
     if (!folderBrowser) return;
     if (folderBrowser.purpose === "open") {
@@ -2101,13 +2104,13 @@ export default function App() {
         setFolderBrowser(null);
         setNotice(addedNotice(added.name));
         await refreshProjects();
-        focusProjectCard(added.id);
+        openProjectById(added.id);
       } catch (e: unknown) {
         const detail = e instanceof ApiError ? (e.detail as { code?: string; id?: string } | undefined) : undefined;
         if (e instanceof ApiError && e.status === 409 && detail?.code === "already_on_home" && detail.id) {
+          // On Home already, or one of the app's own: opened all the same.
           setFolderBrowser(null);
-          setNotice(e.message);
-          focusProjectCard(detail.id);
+          openProjectById(detail.id);
           return;
         }
         throw e;
@@ -2701,6 +2704,7 @@ export default function App() {
           onStartProject={(id) => setNewProject({ source: id })}
           onOpenTerm={openTerm}
           onStartTour={() => goTour(0)}
+          onShowAgents={() => setSettingsTab("agents")}
           projects={{
             list: projects,
             loading: projectsLoading,

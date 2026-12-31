@@ -4133,3 +4133,35 @@ EXPECTED OUTPUT
 
   **The table keeps a row it is filling** when only what is missing is shown:
   a row that left at once took the cursor with it.
+
+- **Changing addresses** (2026-12-31, spec `project-addresses`, D-151). One
+  start for another, in a whole project.
+
+  **The text is changed, not the statements written out again.** Comments and
+  order stay, and most files change by their @prefix line. The tokenizer passes
+  over quoted texts and comments; what it wrote is parsed and compared with
+  what was meant, so a file that writes an address some other way (an escape, a
+  prefix that ends inside the old start) is refused, not half changed.
+
+  **It saves.** The manifest's own addresses are on disk at once, so the files
+  must be too, in both directions. Unsaved work is therefore refused first.
+
+- **Studio projects** (2026-12-31, spec `home-recent`, D-152). A project made
+  with no folder chosen is under AppData, which Windows hides and the folder
+  browser refuses, so *Open project folder…* could never reach it. It is a
+  place of its own there now, its projects by name. A project whose
+  project.json cannot be read was left out of Home without a word; it is said.
+
+- **Query tabs** (2026-12-31, spec `query-results`). Results came after the
+  builder, below the panel's bottom at 720 px. They are a tab that a run opens,
+  with their number on it, and while they are read the query keeps a few lines.
+
+## The agent tutorial
+
+*Settings → Agents* opens with four steps (`agentWords.tutorialSteps`). A tick
+comes from what the server reports, an agent, something opened, a request that
+worked, and never from a click: a tutorial that congratulates a person whose
+agent cannot reach the application is worse than none. The state is read again
+when the window gets the focus, since the third step happens in another
+application. Home offers it once, never beside the guided tour's offer, and
+without a request of its own: Home's two requests stay two.

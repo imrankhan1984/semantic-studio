@@ -405,3 +405,33 @@ def test_budget_large_folder(home):
     median = sorted(samples)[2]
     assert median <= limit_ms(300), f"5,000 folders listed in {median:.0f} ms (median of 5)"
     shutil.rmtree(many)
+
+
+# --- the app's own projects, in a hidden folder (home-recent 5.3) ----------------------
+
+
+def test_the_apps_own_projects_are_a_place_when_opening_and_only_then(tmp_path, monkeypatch):
+    data = tmp_path / "semantic-studio"
+    monkeypatch.setattr(folders, "data_dir", lambda: data)
+    for name, called in (("prj-aaaaaaaaaaaa", "Suppliers"), ("prj-bbbbbbbbbbbb", "Orders")):
+        (data / "projects" / name / "deeper").mkdir(parents=True)
+        (data / "projects" / name / "project.json").write_text('{"name": "%s"}' % called)
+    (data / "ontologies").mkdir()
+    root = str(folders.own_projects())
+    listed = folders.listing(root, "", "open")
+    # By the project's name: its folder's tells nobody which it is.
+    assert [(f["name"], f["project"]) for f in listed["folders"]] == [("Orders", True), ("Suppliers", True)]
+    assert listed["parent"] is None and [p["name"] for p in listed["parts"]] == [folders.OWN_PROJECTS]
+    assert listed["places"][0]["path"] == root and not listed["choosable"]
+    assert [f["name"] for f in folders.listing(root, "supp", "open")["folders"]] == ["Suppliers"]
+    one = listed["folders"][1]["path"]
+    assert folders.check(one, "open") == Path(one) and folders.listing(one, "", "open")["choosable"]
+    # Nothing beside it, above it or under a project, and never as a place to
+    # make one.
+    for path in (data, data / "ontologies", Path(one) / "deeper"):
+        with pytest.raises(folders.FolderRefused):
+            folders.listing(str(path), "", "open")
+    for path in (root, one):
+        with pytest.raises(folders.FolderRefused):
+            folders.listing(path, "", "create")
+    assert all(p["path"] != root for p in folders.places("create"))

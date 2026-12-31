@@ -634,7 +634,8 @@ describe("App startup chooser", () => {
       { ...SUMMARY, id: "ont-example", name: "Space Exploration", source: "example", example: { key: "space", purpose: "Every feature, one ontology." } },
     ]);
     await renderApp();
-    expect(libraryCard("Space Exploration")).toBeTruthy();
+    // Folded, beside a file of the person's own (home-recent 5.2).
+    expect([...document.querySelectorAll(".onto-name")].map((h) => h.textContent)).toContain("Space Exploration");
 
     expect(listOntologies).toHaveBeenCalledTimes(1);
     expect(listProjects).toHaveBeenCalledTimes(1);
@@ -2199,7 +2200,7 @@ describe("App examples (home-and-examples 5.8)", () => {
   };
   const QUDT = { ...EXAMPLE, id: "ont-qudt", name: "QUDT", example: { key: "qudt", purpose: "p", group: "reference" } };
 
-  it("Settings → Library adds the examples back, and Home shows them after the person's file, the references last", async () => {
+  it("Settings → Library adds the examples back, and Home shows them on top, the references last", async () => {
     // FOAF and QUDT stayed; the other two come back.
     listOntologies.mockResolvedValue([SUMMARY, QUDT, FOAF]);
     restoreExamples.mockResolvedValue({
@@ -2220,8 +2221,9 @@ describe("App examples (home-and-examples 5.8)", () => {
     expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Library" }));
     expect(screen.queryByRole("button", { name: "Add them back" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close Settings" }));
-    const names = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(names).toEqual([SUMMARY.name, "Space Exploration", "The Lord of the Rings", FOAF.name, "QUDT"]);
+    // On top, folded since there is a file of the person's own (home-recent 5.2).
+    const names = [...document.querySelectorAll(".onto-name")].map((h) => h.textContent);
+    expect(names).toEqual(["Space Exploration", "The Lord of the Rings", FOAF.name, "QUDT", SUMMARY.name]);
   });
 
   it("names QUDT when only QUDT is missing, and offers nothing once all four are in", async () => {
@@ -3102,7 +3104,7 @@ describe("App projects (authoring-foundations)", () => {
     await renderApp();
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual(["Your library"]);
-    const names = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    const names = [...document.querySelectorAll(".onto-name")].map((h) => h.textContent);
     expect(names[0]).toBe("Invoices");
     expect(names).toContain(SUMMARY.name);
     expect(getGraph).not.toHaveBeenCalled();
@@ -4420,7 +4422,9 @@ describe("App: a bundled example's questions (query-page-rework 5.4, AC-8)", () 
   async function openInQuery(index: number) {
     listOntologies.mockResolvedValue([NAMESAKE, EXAMPLE]);
     await renderApp();
-    // The person's work first, the examples last (home/libraryOrder.ts).
+    // The examples are on top, folded beside a file of the person's own.
+    const group = screen.getByRole("button", { name: /^Examples and references/ });
+    if (group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Explore Space Exploration" })[index]);
     });
@@ -4430,12 +4434,12 @@ describe("App: a bundled example's questions (query-page-rework 5.4, AC-8)", () 
   }
 
   it("the example hands its questions to Query", async () => {
-    await openInQuery(1);
+    await openInQuery(0);
     expect(screen.getByTestId("questions").textContent).toBe("Which moons orbit Jupiter?");
   });
 
   it("an entry that only shares its name has none: told by the record, never the name", async () => {
-    await openInQuery(0);
+    await openInQuery(1);
     expect(screen.getByTestId("questions").textContent).toBe("");
   });
 });

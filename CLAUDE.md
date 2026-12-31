@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2830 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2427 tests, vitest
+cd backend  && python -m pytest tests    # 2845 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2435 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -271,6 +271,8 @@ backend/app/
                      library opened to agents, what they did lately
   agent_tools.py     The agents' fifteen tools, thirteen reading and two for proposals, and the ten ready-made
                      tasks; every answer with file text marks it as data
+  addresses.py       Every address of a project changed at once (D-151): text
+                     rewritten only between < and >, read again, one undo step
   requirements.py    What a model is for and must answer (D-147): requirements.json,
                      each question judged against a right answer, terms unused
   compare.py         Two versions in sentences, what may break, the next number,
@@ -645,6 +647,11 @@ leaves one behind.
 - `agent_tools.py` reaches `proposals.submit` and `listing` alone; `accept`, `refuse` and `set_locked` are the page's, and `test_proposals.py` scans for any other use (D-146). [Proposals]
 - An effect is worked out on a copy with an `EditingService` and an id of its own, never on the open project; `review.run` takes that service. [Proposals]
 - A lock is judged by what is stated about the term before and after on the copy, never by the terms the changes name: removing a parent moves its children. [Proposals]
+- `addresses.py` rewrites text only where an address stands and reads it again: what it means must be exactly the change, or nothing changes (D-151). [Changing addresses]
+- An address change, its undo and its redo each save every file: the manifest beside them names the same addresses, and half of it on disk would not. [Changing addresses]
+- The app's own projects folder is a place in *Open project folder…* only, `refusal(path, "open")`: it, one project in it, nothing else of the data folder (D-152). [Studio projects]
+- When a project was last opened is `recent-projects.json` in the data folder, never its manifest: this computer's fact. [Studio projects]
+- Query's Build, Results and Saved tabs stay mounted; only an explicit run brings Results forward, an Auto preview is counted on its tab. [Query tabs]
 - A question's kept answer is written by `requirements.keep_answer` alone; the page's save carries it over and never sends one (D-147). [Requirements]
 - The Requirements page saves one save after another, each naming the version the last one gave, and saves when it goes: a field taken away gives no blur. [Requirements]
 - With questions on the Requirements page the review judges those, else the saved queries as before. [Requirements]
@@ -734,8 +741,8 @@ leaves one behind.
 - Mount makes two requests, the ontology list and the project list; the home screen makes none to `/graph`. [card grid, authoring foundations]
 - Home shows no catalogue and downloads nothing: the examples are library entries (D-111); `CatalogueList` is Settings → Library's alone. [Home and examples, Home and header]
 - The catalogue order is deliberate, and FOAF is not in it because it is a bundled example; read the comment above `CATALOGUE`. [leads with FOAF, Home and examples]
-- An example is told by `source === "example"` and its `example` record, never its name, and always follows the person's work (`home/libraryOrder.ts`). [Home and examples]
-- A bundled entry's group (*Example* or *Reference*) is the manifest's, attached when listed, never stored; examples come before references on Home. [Reference library]
+- An example is told by `source === "example"` and its `example` record, never its name, and its group is `HomeScreen`'s `groupOf`. [Home and examples]
+- A bundled entry's group (*Example* or *Reference*) is the manifest's, attached when listed, never stored; examples come before references on Home, on top and folded once there is work of the person's own, the projects last opened first under them (D-152). [Reference library, Studio projects]
 - A person reads *statements*, never *triples*; `wording.test.ts` scans the source, and code names keep `triples`. [Home and examples]
 - `.onto-card` never clips: its "⋮" menu is longer than a card. [Home and examples]
 - The Load dialog's key handler is on `document`, wraps Tab with `wrapTab`, and leaves every key to a modal open over it; past the wizard's step 3 Escape asks. Its opener is taken at the first render, before autoFocus moves focus. [Load and Shapes]
@@ -755,6 +762,7 @@ leaves one behind.
 - The About backdrop is the dialog's sibling; its key handler is on `document`. [About panel]
 - The Load dialog and Settings → Library load through one `useLoadRun`; Settings keeps both panels mounted, `hidden`, so a look at Network never cancels a load. [Home and header]
 - The Edit side panel lives in `App.tsx`, the detail panel inside it; property forests hold only `subPropertyOf` ends. [Hierarchy view, Edit page]
+- The agent tutorial's ticks come from the server's state, never a click, and Home's offer of it makes no request. [agent tutorial]
 
 **Edit page**
 - An outline section clips its content; open sections have a 120 px minimum and are capped at their rows. [Edit page]

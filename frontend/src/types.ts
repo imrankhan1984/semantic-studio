@@ -1104,6 +1104,10 @@ export interface ProjectSummary {
   // The kind of class the last new one was made as (attribute-reuse 5.6,
   // D-117), the next form's default; null until one differed from OWL.
   classType?: ClassType | null;
+  // When this computer last opened it; null or absent, never (home-recent 5.1).
+  openedAt?: string | null;
+  // One of the app's own whose project.json cannot be read.
+  unreadable?: boolean;
   // Terms agents may not change (agent-proposals 5.6).
   locked?: string[];
   // The reference ontologies chosen at creation (reference-ontologies 5.4),

@@ -171,9 +171,34 @@ describe("QueryPanel clear results", () => {
     // reader user is choosing between.
     await renderPanelWithResults();
     const results = screen.getByRole("button", { name: "Clear results" });
-    const path = screen.getByRole("button", { name: /Clear path/ });
+    // On the Build tab, so the two are never in sight together.
+    const path = screen.getByRole("button", { name: /Clear path/, hidden: true });
     expect(results).not.toBe(path);
     expect(path.textContent).not.toContain("Clear results");
+  });
+});
+
+describe("QueryPanel tabs (query-results 5.1, 5.2)", () => {
+  const tab = (name: RegExp) => screen.getByRole("tab", { name });
+
+  it("a run brings its answers forward with how many there are, and Clear results gives the builder back", async () => {
+    await renderPanelWithResults();
+    expect(tab(/^Results/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Results/).textContent).toMatch(/^Results \(\d/);
+    // The builder is kept, only out of sight.
+    expect(document.querySelector(".path-bar-wrap")!.closest("[role=tabpanel]")!.hasAttribute("hidden")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Clear results" }));
+    expect(tab(/^Build/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Results/).textContent).toBe("Results");
+  });
+
+  it("the arrows move between the tabs, and only the open one is a tab stop", async () => {
+    await renderPanelWithResults();
+    fireEvent.keyDown(tab(/^Results/), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab(/^Saved/));
+    expect(screen.getAllByRole("tab").map((t) => t.tabIndex)).toEqual([-1, -1, 0]);
+    fireEvent.keyDown(tab(/^Saved/), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab(/^Build/));
   });
 });
 
@@ -544,7 +569,7 @@ describe("QueryPanel and the graph (query-page-rework 5.1, 5.2)", () => {
     // Nothing but the pinned block's own controls between the two: the
     // builder's first content is the starting list (the pixels are a Chrome row).
     const between = [...document.querySelectorAll("button")].filter(
-      (b) => before(execute, b) && before(b, starter) && !b.closest(".query-pinned"),
+      (b) => before(execute, b) && before(b, starter) && !b.closest(".query-pinned") && !b.closest(".query-tabs"),
     );
     expect(between).toEqual([]);
   });

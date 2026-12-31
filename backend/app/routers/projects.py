@@ -85,7 +85,7 @@ from fastapi import APIRouter, Body, File, Form, HTTPException, Query, Request, 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import drafts, grid, proposals, reasoning, references, requirements, review, settings, tabular, versions, vocabularies
+from .. import addresses, drafts, grid, proposals, reasoning, references, requirements, review, settings, tabular, versions, vocabularies
 from ..agent_pack import PackTooLarge
 from ..dependencies import SourceMoved
 from ..editing import (
@@ -417,6 +417,24 @@ def patch_project(pid: str, body: PatchProject) -> dict:
         return summary
 
 
+class NewAddresses(BaseModel):
+    from_: str = Field(alias="from", max_length=500)
+    to: str = Field(max_length=500)
+    preview: bool = False
+
+
+@router.post("/{pid}/addresses")
+def change_addresses(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    """Change the start of every address (project-addresses 5, D-151)."""
+    with _errors():
+        project_store.folder(pid)
+        try:
+            given = NewAddresses.model_validate(body or {})
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail="Give the start to change and the new one.") from exc
+        return addresses.change(editing_service, pid, given.from_, given.to, given.preview)
+
+
 @router.post("/{pid}/duplicate")
 def duplicate_project(pid: str) -> dict:
     with _errors():
@@ -451,7 +469,9 @@ def export_project(pid: str) -> Response:
 @router.post("/{pid}/open")
 def open_project(pid: str) -> dict:
     with _errors():
-        return editing_service.open(pid)
+        opened = editing_service.open(pid)
+        project_store.note_opened(pid)
+        return opened
 
 
 @router.post("/{pid}/close")
