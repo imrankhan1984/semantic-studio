@@ -15,6 +15,8 @@ browser.** It runs on your own computer, and your files stay there.
 - **Check it** with SHACL rules, a reasoner and built-in design checks.
 - **Publish** it as a documentation website.
 
+![The home page: New project, Open a file and Load from a URL, above four ready-made ontologies](docs/images/home.png)
+
 ## Install on Windows
 
 You need no administrator rights, and nothing is installed.
