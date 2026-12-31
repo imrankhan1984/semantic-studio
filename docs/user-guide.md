@@ -64,7 +64,7 @@ What Semantic Studio does, page by page. To install it, see the README.
   the graph — no SPARQL typing required. See
   [Building queries visually](#building-queries-visually).
 - **Design checks** (*View*, the *Checks* switch beside Original and
-  Formatted Turtle): 28 checks of good design practice on the document's own
+  Formatted Turtle): 31 checks and 12 hints on good design practice on the document's own
   terms — missing labels and definitions, names in the wrong case, a header
   without a version, loops and deep hierarchies, concepts in no scheme,
   numbers written as text, addresses off your organization's pattern — worst
