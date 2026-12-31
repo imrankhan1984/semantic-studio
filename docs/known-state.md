@@ -3928,3 +3928,14 @@ EXPECTED OUTPUT
 - **Only the library.** An open project's document can change under a query, and
   its lock is not held for another ontology's run, so `library_entry` never
   returns one. The project itself can be the open ontology and ask the library.
+
+### Guided tour (L-3)
+
+- **The card is a region beside the page, not a dialog.** Each step asks the
+  person to try something on the page, so nothing may cover or trap it.
+- **The outline is an attribute** (`data-tour-here`) set on the element. React
+  rewrites `className` whole when a part re-renders, which would drop a class
+  the tour had added; it leaves an attribute it never rendered alone.
+- **The heading takes focus twice**, at once and 150 ms later: Home takes focus
+  for its first card when it mounts, after the card did.
+- **Seen from its first step**, or Home, which is the last, offers it again.
