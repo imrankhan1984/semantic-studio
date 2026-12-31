@@ -34,8 +34,8 @@ EXPECTED OUTPUT
 ================================================================================
 */
 
-import { useEffect, useState } from "react";
-import { ApiError, getDependencyChanges, takeDependency } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, getChangedTerm, getDependencyChanges, takeDependency } from "../api";
 import type { DependencyChanges } from "../types";
 import ConfirmDialog from "./ConfirmDialog";
 import {
@@ -52,6 +52,46 @@ interface Props {
   name: string;
   onTaken: (revisionShift: number) => void;
   onClose: () => void;
+}
+
+/** A Changed row: its name and count, opening on what each version says about
+ *  it as Turtle (5.9). Asked for once, when first opened. */
+function ChangedTerm({ projectId, iri, term }: {
+  projectId: string;
+  iri: string;
+  term: { iri: string; label: string; statements: number };
+}) {
+  const [said, setSaid] = useState<{ before: string; after: string } | null>(null);
+  const [failed, setFailed] = useState("");
+  const asked = useRef(false);
+  const load = () => {
+    if (asked.current) return;
+    asked.current = true;
+    setFailed("");
+    getChangedTerm(projectId, iri, term.iri)
+      .then(setSaid)
+      .catch((e: unknown) => {
+        asked.current = false;
+        setFailed(e instanceof Error ? e.message : String(e));
+      });
+  };
+  return (
+    <details onToggle={(e) => e.currentTarget.open && load()}>
+      <summary>
+        {term.label} ({term.statements})
+      </summary>
+      {failed && <p className="edit-error">{failed}</p>}
+      {!said && !failed && <p className="detail-note">Reading both versions…</p>}
+      {said && (
+        <>
+          <p className="detail-note">Pinned version</p>
+          <pre className="dependency-turtle">{said.before}</pre>
+          <p className="detail-note">Current version</p>
+          <pre className="dependency-turtle">{said.after}</pre>
+        </>
+      )}
+    </details>
+  );
 }
 
 export default function DependencyChangesDialog({ projectId, iri, name, onTaken, onClose }: Props) {
@@ -169,7 +209,7 @@ export default function DependencyChangesDialog({ projectId, iri, name, onTaken,
               <ul>
                 {changes.changed.map((t) => (
                   <li key={t.iri}>
-                    {t.label} ({t.statements})
+                    <ChangedTerm projectId={projectId} iri={iri} term={t} />
                   </li>
                 ))}
               </ul>

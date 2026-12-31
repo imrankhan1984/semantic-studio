@@ -29,13 +29,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DependencyChangesDialog from "./DependencyChangesDialog";
 import type { DependencyChanges } from "../types";
 
-const { getDependencyChanges, takeDependency } = vi.hoisted(() => ({
+const { getChangedTerm, getDependencyChanges, takeDependency } = vi.hoisted(() => ({
+  getChangedTerm: vi.fn(),
   getDependencyChanges: vi.fn(),
   takeDependency: vi.fn(),
 }));
 vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api")>();
-  return { ...actual, getDependencyChanges, takeDependency };
+  return { ...actual, getChangedTerm, getDependencyChanges, takeDependency };
 });
 
 const PID = "prj-0123456789ab";
@@ -74,6 +75,21 @@ function open(props: Partial<Parameters<typeof DependencyChangesDialog>[0]> = {}
 }
 
 describe("DependencyChangesDialog", () => {
+  it("a Changed row opens on both versions' Turtle, asked for once (5.9)", async () => {
+    getDependencyChanges.mockResolvedValue(changes());
+    getChangedTerm.mockResolvedValue({ before: "ex:Engine a owl:Class .", after: "ex:Engine a rdfs:Class ." });
+    open();
+    const row = (await screen.findByText("Engine (3)")).closest("details")!;
+    expect(getChangedTerm).not.toHaveBeenCalled();
+    row.open = true;
+    fireEvent(row, new Event("toggle"));
+    expect(await screen.findByText("ex:Engine a rdfs:Class .")).toBeTruthy();
+    expect(screen.getByText("ex:Engine a owl:Class .")).toBeTruthy();
+    fireEvent(row, new Event("toggle"));
+    expect(getChangedTerm.mock.calls).toEqual([[PID, IRI, `${IRI}#Engine`]]);
+  });
+
+
   it("heads its sections with their counts, shows the version line, and takes the current hash (AC-24)", async () => {
     getDependencyChanges.mockResolvedValue(changes());
     takeDependency.mockResolvedValue({ revisionShift: 1 });

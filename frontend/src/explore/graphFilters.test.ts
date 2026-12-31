@@ -28,6 +28,7 @@ import {
   NO_FILTERS,
   anyFilterOn,
   filterSentence,
+  listedWithHidden,
   namespaceRow,
   otherRow,
   serverFiltersOn,
@@ -133,4 +134,12 @@ describe("the state (5.3 item 9, 5.4)", () => {
     expect(serverKey(a)).toBe(serverKey(b));
     expect([...toggled(toggled(new Set(["a"]), "b"), "a")]).toEqual(["b"]);
   });
+});
+
+it("a hidden namespace the server no longer lists keeps its row, at 0, so it can be shown again", () => {
+  const listed = [{ iri: "http://a/", name: "a:", count: 4 }];
+  expect(listedWithHidden(listed, new Set(["http://a/", "http://gone/"]))).toEqual([
+    ...listed,
+    { iri: "http://gone/", name: "http://gone/", count: 0 },
+  ]);
 });

@@ -750,6 +750,16 @@ select:focus {
   color: var(--text-dim);
 }
 
+.dependency-turtle {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: var(--fs-xs);
+}
+
 /* The guided tour (L-3): the offer on Home, and the card. */
 .tour-offer {
   display: flex;
@@ -8054,6 +8064,9 @@ kbd {
 
 .file-tab-close {
   flex: none;
+  /* The tab's full height, so the band behind it ends where the tab does. */
+  align-self: stretch;
+  border-radius: 0 3px 0 0;
   padding: 3px 7px;
   border: none;
   background: none;

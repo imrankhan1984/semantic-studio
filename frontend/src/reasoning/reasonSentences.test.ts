@@ -162,6 +162,9 @@ describe("rules the reasoner did not use (owl-rl-warnings 5.6)", () => {
   });
 
   it("says nothing when every rule was used, or the run said nothing of them", () => {
+    expect(unusedLine({ total: 3, sources: [source("model", "Shop", 3)] }, false)).toBe(
+      "Reasoning does not use 3 rules in your model, however long it runs.",
+    );
     expect(unusedLine({ total: 0, sources: [] })).toBeNull();
     expect(unusedLine(undefined)).toBeNull();
   });

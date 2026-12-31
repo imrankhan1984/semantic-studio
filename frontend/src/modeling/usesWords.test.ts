@@ -56,6 +56,7 @@ describe("usesWords", () => {
       rows: ["3 in equipment.ttl (Motor, drives)", "1 in shapes.ttl"],
       ending: "Deleting Pump leaves them pointing at nothing.",
     });
+    expect(deleteUses([{ ...shapes, count: 3 }], "Pump").lead).toBe("3 statements in another file use Pump:");
     expect(deleteUses([shapes], "Pump").lead).toBe("1 statement in another file uses Pump:");
     expect(deleteUses([shapes], "Pump").ending).toBe("Deleting Pump leaves it pointing at nothing.");
   });

@@ -5876,6 +5876,16 @@ class EditingService:
                 self.projects, pid, manifest, iri, uses_of, settings.parse_timeout()
             )
 
+    def dependency_changed_term(self, pid: str, iri: str, term: str) -> dict:
+        """One Changed row's two versions as Turtle (5.9). No lock: the pin and
+        the source's saved file are read, never an open document."""
+        from . import dependencies
+
+        self._project_documents(pid)
+        return dependencies.changed_term(
+            self.projects, pid, self.projects.manifest(pid), iri, term, settings.parse_timeout()
+        )
+
     def dependency_take(self, pid: str, iri: str, sha256: str) -> dict:
         """Take this version (5.8 item 4, 5.9 item 3): write the new pin and
         move the imports view's key, so every view, the Checks report and a
@@ -6190,6 +6200,7 @@ class EditingService:
             if raw.status != "done":
                 outcome = reasoning.Outcome(
                     raw.status, key, statements=statements, duration_ms=raw.duration_ms, message=raw.message,
+                    unused=unused,
                 )
             else:
                 stated = list(model) + list(data)

@@ -130,14 +130,16 @@ export function sourcePlace(source: UnusedSource): string {
 
 /** *Reasoning did not use 3 rules in your model and 97 in QUDT.* The noun
  *  comes once, with the first count; null when every rule was used. */
-export function unusedLine(unused: ReasoningUnused | undefined): string | null {
+export function unusedLine(unused: ReasoningUnused | undefined, finished = true): string | null {
   const sources = (unused?.sources ?? []).filter((s) => s.count > 0);
   if (!unused || unused.total === 0 || sources.length === 0) return null;
   const parts = sources.map((s, i) =>
     i === 0 ? `${plural(s.count, "rule", "rules")} in ${sourcePlace(s)}` : `${count(s.count)} in ${sourcePlace(s)}`,
   );
   const said = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `Reasoning did not use ${said}.`;
+  // A run stopped at its limit used nothing to the end, so the sentence is
+  // about the reasoner, not the run.
+  return finished ? `Reasoning did not use ${said}.` : `Reasoning does not use ${said}, however long it runs.`;
 }
 
 /** A source's heading in the list: *In your model (3)*, *In QUDT (97)*. */

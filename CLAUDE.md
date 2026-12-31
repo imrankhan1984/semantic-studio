@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2656 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2393 tests, vitest
+cd backend  && python -m pytest tests    # 2657 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2395 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -536,7 +536,7 @@ leaves one behind.
 - Tree rows are keyed and focused by their path (`row.key`), never the id: a node under two parents is two rows. [Reasoning]
 - A pair concluded both ways is shown one way, by IRI order, never by set order. [Reasoning]
 - Whether the reasoner uses a rule is decided only by `axioms.unused_by_reasoner`, measured against the engine; the form, the canvas, H1 and the reasoning result read it, and nothing is refused for it (D-129). [Rules the reasoner does not use]
-- The rules the reasoner does not use are counted in the main process, never in the worker; the summary carries `unused` only for a finished run. [Rules the reasoner does not use]
+- The rules the reasoner does not use are counted in the main process, never in the worker; the summary carries `unused` for a finished run and one stopped at its limit, as they come from the statements (not for a set too large). [Rules the reasoner does not use]
 
 **Rules on a class**
 - A restriction is read only in one of 5.8's exact shapes; anything else is its Turtle, read-only, and no command rewrites it (D-105). [Rules on a class]
