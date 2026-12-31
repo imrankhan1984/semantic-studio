@@ -28,16 +28,16 @@ from __future__ import annotations
 from rdflib import Graph, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, RDF, RDFS, SKOS
 
-_BIBO = "http://purl.org/ontology/bibo/"
+from .checks import STANDARD_NAMESPACES
+
 _VANN = "http://purl.org/vocab/vann/"
-_SCHEMA = ("http://schema.org/", "https://schema.org/")
 
 POINTS = (
     ("title", "It has a title.", "It is what a catalogue lists.", (DCTERMS.title, DC.title, RDFS.label), 'dcterms:title "Title"@en ;'),
     ("description", "It says what it is about.", "A reader decides from it whether to open it.",
      (DCTERMS.description, DC.description, RDFS.comment), 'dcterms:description "What it covers, in two sentences."@en ;'),
     ("creator", "It says who made it.", "Somebody must be credited, and asked.", (DCTERMS.creator, DC.creator), 'dcterms:creator "Your name" ;'),
-    ("license", "It has a license.", "Without one, nobody may reuse it.", (DCTERMS.license, URIRef("http://creativecommons.org/ns#license")),
+    ("license", "It has a license.", "Without one, nobody may reuse it.", (DCTERMS.license, DCTERMS.rights),
      "dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;"),
     ("version", "It has a version number.", "Others can say which one they used. Release it in Versions.", (OWL.versionInfo,), 'owl:versionInfo "1.0.0" ;'),
     ("versionIri", "The version has its own address.", "A link to one version keeps meaning the same thing.", (OWL.versionIRI,), None),
@@ -46,7 +46,7 @@ POINTS = (
     ("prefix", "It suggests its prefix.", "Everybody then writes the same short names.", (URIRef(_VANN + "preferredNamespacePrefix"),),
      '<http://purl.org/vocab/vann/preferredNamespacePrefix> "shop" ;'),
     ("citation", "It says how to cite it.", "Papers and reports can credit it.",
-     (DCTERMS.bibliographicCitation, *(URIRef(s + "citation") for s in _SCHEMA), URIRef(_BIBO + "doi")),
+     (DCTERMS.bibliographicCitation,),
      'dcterms:bibliographicCitation "Name (year). Title. Version. Address" ;'),
 )
 
@@ -71,9 +71,8 @@ def check(graph: Graph) -> dict:
     share = round(100 * told / len(terms)) if terms else 0
     point("definitions", share >= 90, "Its terms say what they mean.", f"{share}% of its {len(terms):,} terms have a definition; aim for 90%.")
     spaces = {str(o) for s in terms for p, o in graph.predicate_objects(s) if isinstance(o, URIRef)}
-    known = ("http://www.w3.org/", "http://xmlns.com/foaf", "http://purl.org/", "http://schema.org/", "https://schema.org/", "http://qudt.org/")
     outside = any(
-        o.startswith(known) and not o.startswith((str(OWL), str(RDF), str(RDFS), str(SKOS), "http://www.w3.org/2001/XMLSchema#")) for o in spaces
+        o.startswith(STANDARD_NAMESPACES) and not o.startswith((str(OWL), str(RDF), str(RDFS), str(SKOS), "http://www.w3.org/2001/XMLSchema#")) for o in spaces
     )
     point("reuse", outside, "It links to a vocabulary others know.", "A shared term lets data from two places meet. Add one in the Edit page's Vocabularies.")
     return {"points": points, "met": sum(p["ok"] for p in points), "of": len(points), "header": str(header) if header else None}

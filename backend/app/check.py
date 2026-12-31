@@ -55,7 +55,7 @@ def _open(path: Path, shapes: Optional[Path], root: Path):
     from .projects import ProjectStore
     from .store import OntologyStore, parse_rdf
 
-    projects = ProjectStore(root)
+    projects = ProjectStore(root, aside=True)
     service = EditingService(projects, OntologyStore(root))
     if path.is_dir():
         if not (path / "project.json").is_file():
