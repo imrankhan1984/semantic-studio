@@ -57,7 +57,7 @@ app writes into the real per-user ontology library.
 
 ```bash
 cd backend  && python -m pytest tests    # 2664 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2399 tests, vitest
+cd frontend && npm run test              # 2405 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -131,8 +131,8 @@ EXPECTED OUTPUT
 **2. Comments explain why, not what.** Read `sparql_exec.py` or
 `query_schema.py` before writing any. The density is deliberate. Match it.
 
-**3. Do not add dependencies casually.** `frontend/package.json` carries eight
-runtime dependencies and `backend/requirements.txt` carries ten (pySHACL the
+**3. Do not add dependencies casually.** `frontend/package.json` carries nine
+runtime dependencies (`@sigma/edge-curve` the ninth, D-142) and `backend/requirements.txt` carries ten (pySHACL the
 sixth, D-092; openpyxl and defusedxml for Excel, D-100; owlrl, already there
 through pySHACL, made direct for reasoning, D-102; truststore for the
 operating system's certificates, D-123, imported by `network_broker.py`
@@ -456,6 +456,8 @@ leaves one behind.
 - The label boxes are cleared on `beforeRender`, and `explore/labelBoxes.ts` is the only overlap rule (D-110). [Explore and Query layout]
 - `graph_builder.py` reads restrictions only through `axioms.py`, once per blank node; `axioms.draws_line` is the canvas's test too (D-113). [Explore rules]
 - A rule edge is keyed by its `key`: two rules can join the same two classes. [Explore rules]
+- Links between the same two nodes are fanned by `explore/parallelLinks.ts`, worked out for the pair in one direction and turned round for a link going the other way; a link alone stays Sigma's arrow (D-142). [Parallel links]
+- The curved program is given `labels.drawEdgeLabel`: its own drawer goes past the overlap rule of D-110. [Parallel links]
 - The namespace and connection-count filters run on the server before the budget (`budget_viz`, D-138); each node's namespace and the budget's order are worked out once per viz build and kept beside its nodes (`viz["namespaces"]`, `viz["ranked"]`), never on a node and never in `stats`, which is written to metadata. [Graph filters]
 - `/neighborhood` and `/nodes` take no filter: an explicit ask draws what was asked for (D-118). Rule lines are hidden by the edge reducer, never sent. [Graph filters]
 - The filters are not in `graphFor`'s identity: the canvas and the Legend stay up while a filtered graph comes, and focus stays on the row; with none on, `getGraph` is called with no filter argument. [Graph filters]
