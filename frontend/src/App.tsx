@@ -656,6 +656,7 @@ export default function App() {
   const projectRecovery = useProjectSelector((s) => s.recovery);
   const commentsWarning = useProjectSelector((s) => s.commentsWarning);
   const projectSaving = useProjectSelector((s) => s.saving);
+  const folderGone = useProjectSelector((s) => s.folderGone);
   const projectDoc = activeDocument({ documents: projectDocuments, activeDoc: projectActiveDoc });
   const revision = revisionOf({ documents: projectDocuments }, activeId);
   // The model's views also show its switched-on data snapshots, which change
@@ -2092,8 +2093,16 @@ export default function App() {
     const was = projects.find((p) => p.id === pid)?.name ?? "";
     const found = await locateProject(pid, path);
     setFolderBrowser(null);
-    setNotice(foundNotice(was, found.name));
     await refreshProjects();
+    if (projectStore.getSnapshot().project?.id === pid) {
+      // Open all along: its files know their new folder, and what is
+      // unsaved is still here to be saved.
+      projectStore.folderFound();
+      setError(null);
+      setNotice(`${foundNotice(was, found.name)} Save again to write your changes there.`);
+      return;
+    }
+    setNotice(foundNotice(was, found.name));
     focusProjectCard(pid);
   };
 
@@ -2564,6 +2573,18 @@ export default function App() {
       {error && (
         <div className="error-bar" onClick={() => setError(null)} title="Click to dismiss">
           {error}
+          {folderGone && openProjectSummary && (
+            <button
+              className="ghost small"
+              onClick={(e) => {
+                // Not the bar's click, which dismisses the sentence.
+                e.stopPropagation();
+                setFolderBrowser({ purpose: "locate", pid: openProjectSummary.id });
+              }}
+            >
+              Locate…
+            </button>
+          )}
         </div>
       )}
 

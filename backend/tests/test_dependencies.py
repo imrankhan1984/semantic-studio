@@ -481,8 +481,10 @@ def test_ac22_take_moves_view_key_and_rewrites_nothing():
     assert pin["sha256"] == new_sha
     new_file = project_store.folder(dep["id"]) / ".pins" / f"{new_sha}.ttl"
     assert new_file.read_bytes() == new_bytes
-    # The old pin file is kept (content-addressed, read-only).
-    assert (project_store.folder(dep["id"]) / ".pins" / f"{old_sha(old_pin)}.ttl").exists()
+    # The old pin file stays until a save, which sweeps it and nothing else.
+    pins = project_store.folder(dep["id"]) / ".pins"
+    assert (pins / f"{old_sha(old_pin)}.ttl").exists()
+    (pins / "notes.ttl").write_text("mine", encoding="utf-8")
     # No statement in the dependent changed.
     assert (project_store.folder(dep["id"]) / "model.ttl").read_bytes() == model_before
     # The view key moved, so the browser refetches.
@@ -490,6 +492,9 @@ def test_ac22_take_moves_view_key_and_rewrites_nothing():
     # The view now reads the new pin.
     merged = _resolve(dep["id"])
     assert (URIRef(base + "Pump"), RDF.type, OWL.Class) in merged
+    saved = client.post(f"/api/projects/{dep['id']}/documents/model/save", json={"confirmRewrite": True})
+    assert saved.status_code == 200, saved.text
+    assert sorted(p.name for p in pins.iterdir()) == sorted([f"{new_sha}.ttl", "notes.ttl"])
 
 
 def old_sha(pin: dict) -> str:

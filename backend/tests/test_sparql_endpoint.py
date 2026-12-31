@@ -41,6 +41,7 @@ EXPECTED OUTPUT
 
 import itertools
 import json
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -695,6 +696,15 @@ STUCK = "SELECT ?a WHERE { ?a ?b ?c . ?d ?e ?f . ?g ?h ?i } ORDER BY ?a LIMIT 1"
 
 
 def test_a_query_stuck_before_its_first_row_frees_its_ontology(monkeypatch):
+    # A stop can land in one of rdflib's finalisers, where Python can only
+    # report it, and a second stop inside pytest's own report of the first
+    # failed this test at random on Windows. The stop is resent (D-108), so a
+    # swallowed one is expected; anything else reported still fails.
+    others = []
+    monkeypatch.setattr(
+        sys, "unraisablehook",
+        lambda report: None if report.exc_type is sparql_exec.QueryStopped else others.append(report.exc_type),
+    )
     statements = "".join(f"ex:s{i} ex:p{i % 7} ex:o{i % 11} .\n" for i in range(3000))
     big = client.post(
         "/api/ontologies/upload",
@@ -719,6 +729,7 @@ def test_a_query_stuck_before_its_first_row_frees_its_ontology(monkeypatch):
         assert simple.status_code == 200
         assert simple.json()["rowCount"] == 5
         assert time.perf_counter() - timed_out < limit_ms(3000) / 1000
+        assert others == []
     finally:
         client.delete(f"/api/ontologies/{big}")
 

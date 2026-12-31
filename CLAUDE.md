@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2657 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2395 tests, vitest
+cd backend  && python -m pytest tests    # 2664 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2399 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -582,6 +582,8 @@ leaves one behind.
 - A check is a pinned SELECT in `checks/`, run through `execute_select` (`prepare_select`, row cap, timeout); a file whose hash moved is refused (D-124). [Design checks]
 - Above `CHECKS_MAX_STATEMENTS` (10,000, a fixed constant in `checks.py`, not a setting) the report runs no query and scans no statement: `checks.run` returns `overCap {statements, cap}` and null measures, every check still listed for *Open as a query*; the count-based `test_ac12a_over_the_cap` proves QUDT runs none (D-125). [Design checks]
 - Only own terms are checked: `STANDARD_NAMESPACES` in `checks.py` alone, asked through `ss:own`; a project owns its model, shapes and data bases; `test_checks.py` scans for another list. [Design checks]
+- The report keeps its last document's query results (`checks._answers`), keyed on graph, revision and own rule, so reopening an unchanged document runs none; sentences, ticks and questions are always fresh. A test that times or counts queries calls `forget_answers()`. [Leftovers of 2026-12]
+- The competency questions share 60 s, whatever each may take alone. [Leftovers of 2026-12]
 - The report runs only when Checks is chosen: `ChecksView` mounts on the switch, never before; zero `/checks` requests otherwise. [Design checks]
 - A FILTER's order buys nothing in rdflib; a nested group or a one-row subquery is what cuts rows first. [Design checks]
 - A check that compares terms with each other reads one row per term and pairs them in Python, never a SPARQL join of a term with its siblings: H9's pairs never finished 200 children in 30 s. [H9 reads one row per class]
@@ -646,7 +648,7 @@ leaves one behind.
 - A pin is a manifest change: no revision, no dirty flag, no undo step. `AddVocabulary`'s `owl:imports`/`dcterms:requires` line is an ordinary undo step, and `vocabularies.add_lines` stays its only writer. [Pinned dependencies]
 - The dependency status is computed when the Vocabularies list asks for it (`GET /dependencies`), never on open; the change list and status read the pinned graph against the source's current one, excluding the `owl:Ontology` headers. [Pinned dependencies]
 - A take never rewrites a statement in the dependent project: it replaces the pin bytes, bumps the project's `revisionShift` and drops the merged/file caches (not the revision), and answers 409 if the source no longer has the reviewed hash. [Pinned dependencies]
-- `save` prunes a `.pins/` file once no `owl:imports`/`dcterms:requires` names it; `test_no_direct_mutation.py` still holds, as a pin is not a document mutation. [Pinned dependencies]
+- `save` prunes a pin once no `owl:imports`/`dcterms:requires` names it, and sweeps every pin file no pin names (the one a Take replaced), hash-named files only and never through a link; `test_no_direct_mutation.py` still holds, as a pin is not a document mutation. [Pinned dependencies]
 - The change list compares a term holding a blank node through its canonicalized closure (`to_canonical_graph` over `Graph.cbd`), never as a set of triples, and canonicalizes only those terms, so `test_budget_changes` keeps its budget (CF-15). [blank node in the change list]
 - Export never writes into the project folder; it excludes `.pins/` from the walk and composes the import entry, `catalog-v001.xml` (every IRI through `quoteattr`) and `imports/` from the pins and bundled copies (`imports.export_bytes`), resolving the closure locally (D-137). `projects.py:_export_entry_ontology` is the one other allowed `owl:imports` writer, past `test_projects.py`'s AST scan, because it writes a standalone export artifact, not a project document. [Pinned dependencies]
 

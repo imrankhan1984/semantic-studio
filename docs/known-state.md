@@ -3941,3 +3941,23 @@ EXPECTED OUTPUT
 - **The heading takes focus twice**, at once and 150 ms later: Home takes focus
   for its first card when it mounts, after the card did.
 - **Seen from its first step**, or Home, which is the last, offers it again.
+
+### Leftovers of 2026-12
+
+- **Checks near the cap cost rdflib, not one query.** 2,200 classes under one
+  parent take about 5.7 s, spread over thirty queries of 0.2 to 0.5 s each.
+  Tried and measured: dropping the redundant `isIRI`, and one function for the
+  English-label test; both within the noise. What helped is not asking twice:
+  the results are kept for the last document until it changes.
+- **A dropped orphan at the save point moves the save point**, it does not
+  clear it: undoing changed nothing, so the graph still is what the file holds.
+  From the redo stack the saved state really is out of reach.
+- **A standard name given to an existing property in Turtle is refused** like a
+  new one. The comparison is the term's names before against after, so a file
+  that already held a copy can still be edited around it.
+- **A branch rule is offered in the rule editor.** Choosing a concept sets the
+  class to `skos:Concept`; choosing a class takes the branch off, since a value
+  could never meet both.
+- **The stuck-query test ignores a stop Python can only report.** One landing in
+  a finaliser is expected (D-108 resends it); a second landing inside pytest's
+  own report of the first failed the test at random on Windows.

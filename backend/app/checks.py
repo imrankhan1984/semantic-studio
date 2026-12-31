@@ -914,6 +914,8 @@ _RULE_WORDS = {"some": "some", "only": "only", "exactly": "exactly", "atLeast": 
 _H1_BLOCKS = {
     str(RDFS.subClassOf): "rules", str(OWL.equivalentClass): "rules", str(OWL.disjointUnionOf): "rules",
     str(RDFS.domain): "domain", str(RDFS.range): "range",
+    # The tick box *always to itself*, under *What else is true*.
+    str(OWL.ReflexiveProperty): "characteristics",
 }
 
 
@@ -1381,6 +1383,10 @@ DEFINITIONS_SHOWN = 100
 _LINK_KINDS = {"subClassOf": RDFS.subClassOf, "broader": SKOS.broader}
 QUESTION_SERVICE = "Not run here: it asks another service, and these checks run on this computer."
 QUESTION_TIMEOUT = "This question did not finish in 30 seconds."
+# All of a project's questions together: each alone may take TIMEOUT_SECONDS,
+# and twenty slow ones took ten minutes with the report showing nothing.
+QUESTIONS_SECONDS = 60.0
+QUESTION_NOT_REACHED = "Not run: the questions before it used the 60 seconds they share."
 
 
 def link_key(child, kind: str, parent) -> str:
@@ -1454,21 +1460,27 @@ def competency_questions(graph: Graph, saved: list, key: str, timeout: float, re
     one asking another service is not run, as the report promises to run on
     this computer alone and a SERVICE call would send the model's text out."""
     out = []
+    ends = time.perf_counter() + QUESTIONS_SECONDS
     for entry in saved:
         item = {"id": entry.get("id"), "name": entry.get("name") or "Untitled query"}
         text = entry.get("sparql") or ""
+        left = ends - time.perf_counter()
         try:
+            if left <= 0:
+                item["error"] = QUESTION_NOT_REACHED
+                out.append(item)
+                continue
             if sparql_exec.asks_a_service(text):
                 item["error"] = QUESTION_SERVICE
             else:
                 result = sparql_exec.execute_query(
-                    graph, text, max_rows=1, timeout=timeout, key=key, reading=reading, count_all=True,
+                    graph, text, max_rows=1, timeout=min(timeout, left), key=key, reading=reading, count_all=True,
                 )
                 if result["form"] == "ASK":
                     item["answer"] = result["answer"]
                 item["total"] = int(item["answer"]) if "answer" in item else result["total"]
         except sparql_exec.QueryTimeout:
-            item["error"] = QUESTION_TIMEOUT
+            item["error"] = QUESTION_TIMEOUT if left >= timeout else QUESTION_NOT_REACHED
         except (sparql_exec.QueryError, sparql_exec.QueryBusy) as exc:
             item["error"] = f"This question could not run: {exc}"
         out.append(item)
@@ -1600,6 +1612,28 @@ def _dc13(entry: dict, run: Run, depths: dict) -> list[dict]:
 # --- the run -----------------------------------------------------------------------
 
 
+# The last document's query results, as (graph, revision, rule, {check: result}).
+# Opening Checks again on a document nobody changed ran every query again, 5 s
+# near the cap, for the answer it had just given. The queries are what cost;
+# sentences, ticks and questions are always worked out afresh. One document,
+# since this holds on to its graph.
+_answers: list = []
+
+
+def forget_answers() -> None:
+    """Drop the kept results. For tests that time or count the queries."""
+    _answers.clear()
+
+
+def _answers_for(graph: Graph, revision, rule: OwnRule) -> dict:
+    held = _answers[0] if _answers else None
+    if held is not None and held[0] is graph and held[1] == revision and held[2] == rule:
+        return held[3]
+    fresh: dict = {}
+    _answers[:] = [(graph, revision, rule, fresh)]
+    return fresh
+
+
 def _generation(ontology) -> int:
     provider = getattr(ontology, "snapshots", None)
     if provider is None:
@@ -1678,6 +1712,7 @@ def run(
             outside=whole.get("outside", []) if whole is not None else [],
         )
         empty = not (measured["documentation"]["terms"] or shapes_named)
+        answers = _answers_for(graph, revision, rule)
         groups: list[dict] = []
         skipped: list[str] = []
         for entry in manifest():
@@ -1702,12 +1737,18 @@ def run(
                         findings = _COMPUTED[cid](entry, run_ctx)
                     total = len(findings)
                 else:
-                    result = sparql_exec.execute_select(
-                        graph, entry["query"], max_rows=MAX_ROWS,
-                        timeout=timeout if timeout is not None else TIMEOUT_SECONDS,
-                        key=f"checks:{ontology.id}", reading=ontology.reading, count_all=True,
-                        reuse_prepared=True,
-                    )
+                    result = answers.get(cid)
+                    if result is None:
+                        result = sparql_exec.execute_select(
+                            graph, entry["query"], max_rows=MAX_ROWS,
+                            timeout=timeout if timeout is not None else TIMEOUT_SECONDS,
+                            key=f"checks:{ontology.id}", reading=ontology.reading, count_all=True,
+                            reuse_prepared=True,
+                        )
+                        # An edit while it ran: this answer may be of either
+                        # revision, so it is used and not kept.
+                        if whole is not None or ontology.revision == revision:
+                            answers[cid] = result
                     with ontology.reading():
                         findings = SHAPERS.get(cid, _default)(entry, run_ctx, _rows(result))
                     total = len(findings) if cid in _REREAD else result["total"]

@@ -4986,6 +4986,13 @@ button.legend-row:hover {
   margin-right: 0;
 }
 
+/* As the other labels of the form: a legend takes none of their weight. */
+.new-project-location legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
 .folder-preview,
 .folder-reason {
   overflow-wrap: anywhere;

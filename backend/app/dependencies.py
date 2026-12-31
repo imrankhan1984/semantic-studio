@@ -55,7 +55,7 @@ BASIC IDEA
     list unchanged in the text is never reported as changed (CF-15).
 
     **Taking a version (5.8 item 4, 5.9 item 3).** take() writes the new bytes
-    to `.pins/` and the new pin to the manifest; the old pin file stays
+    to `.pins/` and the new pin to the manifest; the old pin file stays until the next save
     (content-addressed, read-only; E-18 offers no way back). It answers 409
     (SourceMoved) if the source no longer has the reviewed hash. It never
     rewrites a statement in the dependent project (5.9 item 4): broken uses of
@@ -82,6 +82,7 @@ EXPECTED OUTPUT
 from __future__ import annotations
 
 import hashlib
+import re
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -464,12 +465,41 @@ def add_pin(folder: Path, manifest: dict, record: dict, data: bytes) -> None:
 
 def prune(folder: Path, manifest: dict, used_iris: set) -> bool:
     """Drop a pin no owl:imports or dcterms:requires line uses any more (5.7
-    item 4): undoing an Add leaves the pin, and the next save drops it. Removes
-    the `.pins/` file when no remaining pin shares its hash. Returns whether
-    the manifest changed, for the caller to write it."""
+    item 4): undoing an Add leaves the pin, and the next save drops it. Every
+    pin file no remaining pin names goes with it, the one a Take replaced
+    included: until a save it is still there to go back to by hand, after it
+    nothing in the app reads it. Returns whether the manifest changed, for the
+    caller to write it."""
     deps = manifest.get("dependencies")
     if not deps:
         return False
+    changed = _prune_records(manifest, deps, used_iris)
+    _sweep(folder, {d.get("sha256") for d in manifest["dependencies"]})
+    return changed
+
+
+_PIN_FILE = re.compile(r"[0-9a-f]{64}\.ttl")
+
+
+def _sweep(folder: Path, live: set) -> None:
+    """Remove the pin files `live` does not name. Only files this module
+    names (a hash and `.ttl`), and never through a link: anything else in the
+    folder is not the app's to delete."""
+    pins = folder / PINS_DIR
+    try:
+        if pins.is_symlink():
+            return
+        found = [p for p in pins.iterdir() if _PIN_FILE.fullmatch(p.name) and p.stem not in live]
+    except OSError:
+        return
+    for path in found:
+        try:
+            path.unlink()
+        except OSError:
+            pass  # held open by something else: the next save tries again
+
+
+def _prune_records(manifest: dict, deps: list, used_iris: set) -> bool:
     used = {normalize_iri(i) for i in used_iris}
     kept, dropped = [], []
     for dep in deps:
@@ -481,14 +511,6 @@ def prune(folder: Path, manifest: dict, used_iris: set) -> bool:
             dropped.append(dep)
     if not dropped:
         return False
-    live = {d.get("sha256") for d in kept}
-    for dep in dropped:
-        sha = dep.get("sha256")
-        if sha and sha not in live:
-            try:
-                pin_path(folder, sha).unlink(missing_ok=True)
-            except OSError:
-                pass
     manifest["dependencies"] = kept
     return True
 
@@ -769,8 +791,8 @@ def _removed_part(removed: int, uses: int) -> str:
 
 def take(projects, pid: str, manifest: dict, iri: str, sha256: str) -> dict:
     """Take this version (5.9 item 3): write the source's current bytes to
-    `.pins/` and the new pin to the manifest, keeping the old pin file (5.8
-    item 4). SourceMoved (409) if the source no longer has the reviewed hash,
+    `.pins/` and the new pin to the manifest, keeping the old pin file until
+    the next save (`prune`). SourceMoved (409) if the source no longer has the reviewed hash,
     so an update taken after the source changed again is refused. Returns the
     new pin record for the manifest; the caller writes the manifest in place.
 

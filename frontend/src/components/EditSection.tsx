@@ -133,6 +133,7 @@ const BLOCK_ANCHOR: Record<string, string> = {
   rules: "rules",
   domain: "domain",
   range: "range",
+  characteristics: "characteristics",
 };
 
 /** The nearest ancestor that scrolls its content: the side panel. */

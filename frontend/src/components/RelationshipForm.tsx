@@ -499,7 +499,7 @@ export default function RelationshipForm({
         )}
       </Block>
 
-      <Block title="What else is true">
+      <Block title="What else is true" anchor="characteristics">
         <fieldset className="characteristics">
           <legend className="visually-hidden">What else is true of {name}</legend>
           <ul className="edit-list">{CHARACTERISTICS.filter((c) => !c.more).map(box)}</ul>

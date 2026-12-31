@@ -114,6 +114,11 @@ export function pathWords(rule: Pick<ShapeRule, "path" | "pathLabel">): string {
   return names.join(" or ") || "value";
 }
 
+/** A branch rule's values (skos-and-owl 5.3): the concept, or one under it. */
+function branchWords(rule: ShapeRule): string {
+  return `${rule.underLabel ?? rule.under} or a concept under it`;
+}
+
 /** A date and time as the server reads one: a field that shows no seconds
  *  when they are zero gives "2020-01-01T10:00", which needs ":00". */
 export function dateTimeBound(value: string): string {
@@ -141,7 +146,8 @@ function valueWord(v: { value: string; label?: string; kind: string }): string {
 function qualifiers(rule: ShapeRule, relationship: boolean): string[] {
   const out: string[] = [];
   if (rule.datatype) out.push(`as ${typeWord(rule.datatype)}`);
-  if (rule.class && !relationship) out.push(`pointing to ${a(rule.classLabel ?? rule.class)}`);
+  if (rule.under && !relationship) out.push(`from ${branchWords(rule)}`);
+  else if (rule.class && !relationship) out.push(`pointing to ${a(rule.classLabel ?? rule.class)}`);
   const { minLength: lo, maxLength: hi } = rule;
   if (lo !== undefined && hi !== undefined) out.push(`of ${lo} to ${hi} characters`);
   else if (lo !== undefined) out.push(`of at least ${lo} ${lo === 1 ? "character" : "characters"}`);
@@ -168,7 +174,9 @@ export function ruleSentence(rule: ShapeRule): string {
   const max = rule.maxCount;
   const required = rule.requiredLanguages ?? [];
   if (rule.pathKind === "relationship") {
-    const to = rule.class ? ` ${a(rule.classLabel ?? rule.class)}` : "";
+    const to = rule.under
+      ? ` ${branchWords(rule)}`
+      : rule.class ? ` ${a(rule.classLabel ?? rule.class)}` : "";
     let count = "";
     if (min !== undefined && max !== undefined && min === max) count = `exactly ${times(min)}`;
     else if (min !== undefined && max !== undefined) count = `between ${min} and ${max} times`;

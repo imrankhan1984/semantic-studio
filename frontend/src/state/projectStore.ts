@@ -176,6 +176,9 @@ export interface ProjectSnapshot {
    *  revisions so it grows when a file is added, moved or removed. Taken
    *  from the server's answers, never counted here. */
   revisionShift: number;
+  /** The open project's folder was gone at the last save: the error bar
+   *  offers Locate… until a save works or the folder is found. */
+  folderGone: boolean;
   saving: boolean;
   displayLanguage: string | null;
   recovery: { draftTime: string } | null;
@@ -297,6 +300,7 @@ const EMPTY: ProjectSnapshot = {
   openDocs: [],
   fileNotice: null,
   revisionShift: 0,
+  folderGone: false,
   saving: false,
   displayLanguage: null,
   recovery: null,
@@ -1208,6 +1212,11 @@ export const projectStore = {
     }
   },
 
+  /** Locate… found the folder: the next save writes there. */
+  folderFound(): void {
+    set({ folderGone: false });
+  },
+
   /** Drop every tab's unapplied text: the leave question's *Discard*. */
   discardEditors(): void {
     set({ editorDraft: null, editorTexts: {} });
@@ -1227,7 +1236,7 @@ export const projectStore = {
         set({ commentsWarning: { doc, backup: result.backup } });
         return "warning";
       }
-      set({ documents: withDocument(result.state) });
+      set({ documents: withDocument(result.state), folderGone: false });
       announce(confirmRewrite ? `Saved. The previous file was kept as ${backupName(doc)}.` : "Saved.");
       return "saved";
     } catch (e: unknown) {
@@ -1235,6 +1244,7 @@ export const projectStore = {
       // was open (projects-anywhere 5.5 item 4): told by the status, never
       // the words, and said so; nothing unsaved is dropped from here.
       if (e instanceof ApiError && e.status === 404 && project.folder) {
+        set({ folderGone: true });
         throw new ApiError(goneWhileOpen(project.name), 404, e.detail);
       }
       throw e;

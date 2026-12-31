@@ -1208,26 +1208,29 @@ def _typed_own(graph: Graph, bases: tuple) -> dict:
 
 def _introduced_standard_terms(text: str, old: Graph, parsed: Graph, bases: tuple, primary: str) -> list[dict]:
     """Every own property or class the Turtle introduces whose name copies a
-    standard axiom at level refuse (5.6): a term typed as one in the parsed
-    text that was not one in the document before, so a document that already
-    holds a copy can still be edited. Each carries its name, the standard
+    standard axiom at level refuse (5.6): a term the text adds, or one it
+    gives such a name to. A term that already had the name before is left
+    alone, so a document that already holds a copy can still be edited. Each carries its name, the standard
     term's curie and the first line it is on (indexOf, never a RegExp built
     from the text)."""
     if not bases:
         return []
     before = _typed_own(old, bases)
-    terms: list[dict] = []
-    for iri, group in _typed_own(parsed, bases).items():
-        if iri in before:
-            continue
-        local = checks.local_name(str(iri))
-        names = [local]
-        for o in parsed.objects(iri, RDFS.label):
+
+    def copied(graph: Graph, iri: URIRef, group: str) -> Optional[dict]:
+        names = [checks.local_name(str(iri))]
+        for o in graph.objects(iri, RDFS.label):
             if isinstance(o, Literal) and (o.language is None or lang_matches(o.language, primary)):
                 names.append(str(o))
         entry = standard_terms.match(names, group)
-        if entry is None or entry["level"] != "refuse":
+        return entry if entry is not None and entry["level"] == "refuse" else None
+
+    terms: list[dict] = []
+    for iri, group in _typed_own(parsed, bases).items():
+        entry = copied(parsed, iri, group)
+        if entry is None or (iri in before and copied(old, iri, before[iri]) is not None):
             continue
+        local = checks.local_name(str(iri))
         terms.append({"name": local, "curie": entry["curie"], "line": _first_line(text, iri, parsed)})
     return terms
 
@@ -5316,7 +5319,10 @@ class EditingService:
         the undo and redo labels follow."""
         stack.pop()  # the orphan is the top of its own stack
         if document.save_point is step:
-            document.save_point = None
+            # Undoing at the save point: the graph still is what the file
+            # holds, so what is now on top of the history marks it. From the
+            # redo stack, the saved state can no longer be reached.
+            document.save_point = document.top() if stack is document.undo else None
         return {
             "revision": document.ontology.revision,
             "label": step.label,
