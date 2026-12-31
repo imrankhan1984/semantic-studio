@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import agent_tools, proposals
+from app import agent_tools, folders, proposals
 from app.agent_access import agents
 from app.editing import editing_service
 from app.main import app
@@ -113,6 +113,13 @@ def test_nothing_changes_until_a_person_accepts_and_undo_takes_it_back(shop):
     assert again.status_code == 422
     _, read = ask("read_proposals", project=shop)
     assert read["proposals"][0]["status"] == "accepted" and read["proposals"][0]["personSaid"] == "Good."
+
+
+def test_the_copy_never_becomes_the_applications_own_folder(shop):
+    # The folder chooser refuses the data folder by this address.
+    before = folders.data_dir()
+    assert propose(shop, SUPPLIER)[0]
+    assert folders.data_dir() == before
 
 
 def test_the_effect_is_told_before(shop):
