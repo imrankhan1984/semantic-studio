@@ -3961,3 +3961,17 @@ EXPECTED OUTPUT
 - **The stuck-query test ignores a stop Python can only report.** One landing in
   a finaliser is expected (D-108 resends it); a second landing inside pytest's
   own report of the first failed the test at random on Windows.
+
+### Parallel links (G-9, D-142)
+
+- **Curvature is read along a link's own direction.** A to B and B to A with the
+  same curvature lie on opposite sides, and with opposite ones on the same side.
+  `spreadParallelLinks` works the fan out from the smaller id to the larger and
+  negates it for a link going the other way.
+- **`@sigma/edge-curve` brings its own label drawer**, which draws letter by
+  letter along the curve and asks nobody whether another name is there. The
+  program is handed ours; `labelShift` moves the name to the curve's middle.
+- **Only pairs a merge touches are fanned again.** Setting an attribute makes
+  Sigma re-process the edge, so an expansion must not touch the whole graph.
+- The exported image follows by itself: `@sigma/export-image` copies the
+  renderer's settings, edge programs included.

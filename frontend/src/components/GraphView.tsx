@@ -103,6 +103,7 @@ import type {
   NodeHoverDrawingFunction,
   NodeLabelDrawingFunction,
 } from "sigma/rendering";
+import { createEdgeCurveProgram } from "@sigma/edge-curve"; // links drawn apart
 import { downloadAsPNG } from "@sigma/export-image";   // PNG export
 import type { MergeResult, Theme, VizEdge, VizGraph, VizNeighborhood, VizNodes } from "../types";
 import { shortLabel } from "../modeling/ruleSentences";
@@ -116,6 +117,7 @@ import {
   nodeLabelBox,
   pillBox,
 } from "../explore/labelBoxes";
+import { CURVED, STRAIGHT, labelShift, spreadParallelLinks } from "../explore/parallelLinks";
 
 /**
  * How far outside the node the selection ring sits, and how thick it is, in the
@@ -329,6 +331,14 @@ export function makeLabelDrawers(source: LabelSource): {
       targetData.x, targetData.y, targetData.size,
     );
     if (!placement) return;
+    // A curved link's name goes with its curve (parallel-links, G-9), or the
+    // names of two links between the same nodes would land on each other.
+    const shift = labelShift(
+      sourceData.x, sourceData.y, targetData.x, targetData.y,
+      (edgeData as { curvature?: number }).curvature,
+    );
+    placement.cx += shift.x;
+    placement.cy += shift.y;
     const size = settings.edgeLabelSize;
     context.font = `${settings.edgeLabelWeight} ${size}px ${settings.edgeLabelFont}`;
     const fitted = fitEdgeLabel(label, placement.length, (t) => context.measureText(t).width);
@@ -789,10 +799,12 @@ export default function GraphView({
         kind: edge.kind,
         label: edgeWords(edge),
         size: 1,
-        type: "arrow",
+        type: STRAIGHT,
         weight: 1 / Math.max(1, nameSpan / 18),
       });
     }
+    // Once every link is in: a pair is only known when both of its are.
+    spreadParallelLinks(graph, graph.edges());
     circular.assign(graph, { scale: 100 });
     graphRef.current = graph;
     syncModeRef.current = graph.order <= SYNC_LAYOUT_MAX_NODES;
@@ -853,7 +865,15 @@ export default function GraphView({
       // narrow window) is drawn at one pixel rather than thrown on: Sigma
       // throws from inside its own render otherwise, past every boundary.
       allowInvalidContainer: true,
-      defaultEdgeType: "arrow",
+      defaultEdgeType: STRAIGHT,
+      // The arrow head as Sigma's own arrow draws it, and its name through the
+      // one overlap rule: the program's own drawer would go past it.
+      edgeProgramClasses: {
+        [CURVED]: createEdgeCurveProgram({
+          arrowHead: { extremity: "target", lengthToThicknessRatio: 2.5, widenessToThicknessRatio: 2 },
+          drawLabel: labels.drawEdgeLabel,
+        }),
+      },
       zIndex: true,
       nodeReducer: (node, attrs) => {
         const palette = paletteRef.current;
@@ -1219,7 +1239,7 @@ export default function GraphView({
       addedNodes.push(node.id);
     });
 
-    let addedEdges = 0;
+    const newEdges: string[] = [];
     for (const edge of edges) {
       const key = edgeKey(edge);
       // The key check is the duplicate guard; the endpoint check is for an
@@ -1231,11 +1251,14 @@ export default function GraphView({
         kind: edge.kind,
         label: edgeWords(edge),
         size: 1,
-        type: "arrow",
+        type: STRAIGHT,
         weight: 1,
       });
-      addedEdges += 1;
+      newEdges.push(key);
     }
+    const addedEdges = newEdges.length;
+    // Only the pairs the new links join: one may have been straight till now.
+    spreadParallelLinks(graph, newEdges);
 
     if (addedNodes.length > 0) {
       // The layout runs over the new nodes ONLY, by pinning everything else:

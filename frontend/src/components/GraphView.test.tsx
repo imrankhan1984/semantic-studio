@@ -1841,19 +1841,21 @@ describe("rule lines (explore-rules 5.1)", () => {
     view.unmount();
   });
 
-  it("a rule line is the rule colour in both themes, a plain arrow, named by shortLabel", async () => {
+  it("a rule line is the rule colour in both themes, solid with an arrow, drawn apart from its pair, named by shortLabel", async () => {
     for (const theme of ["light", "dark"] as const) {
       const { settings, graph, view } = await rendered("http://x/Order", theme);
       const words = graph.edges().map((key: string) => {
         const attrs = graph.getEdgeAttributes(key);
         const res = settings.edgeReducer(key, attrs);
         expect(res.color).toBe(EDGES[theme].rule);
-        // Solid: Sigma's own arrow, no edge program of ours (Section 15).
-        expect(attrs.type).toBe("arrow");
+        // Solid. These two join the same classes, so each curves (G-9).
+        expect(attrs.type).toBe("curved");
         return res.label;
       });
       expect(words.sort()).toEqual(["at least 1 · has line", "at most 3 · has line"]);
-      expect(settings.edgeProgramClasses).toBeUndefined();
+      const [one, two] = graph.edges().map((key: string) => graph.getEdgeAttribute(key, "curvature"));
+      expect(one).toBe(-two);
+      expect(Object.keys(settings.edgeProgramClasses)).toEqual(["curved"]);
       // Link names at 12 px (D-110).
       expect(settings.edgeLabelSize).toBe(12);
       view.unmount();
