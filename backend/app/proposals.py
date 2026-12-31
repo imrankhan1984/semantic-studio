@@ -385,7 +385,7 @@ def _copy(pid: str) -> Iterator[tuple[EditingService, str]]:
     service = None
     try:
         store = OntologyStore(root)
-        projects = ProjectStore(root)
+        projects = ProjectStore(root, aside=True)
         other = f"prj-{secrets.token_hex(6)}"
         target = projects.dir / other
         keep = {"project.json", REQUIREMENTS, "queries", "data", ".pins"}

@@ -841,7 +841,10 @@ def _model_text(manifest: dict, file: str, role: str) -> str:
 class ProjectStore:
     """Every project on disk, and the manifests that describe them."""
 
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, aside: bool = False) -> None:
+        """`aside` is a store for a copy (proposals.py): the folder chooser
+        goes on refusing the application's own data folder, not the copy's."""
+        self.aside = aside
         self.configure(data_dir)
 
     def configure(self, data_dir: Path) -> None:
@@ -855,7 +858,8 @@ class ProjectStore:
         # folder() every route asks costs one stat (Section 10's open ratio).
         self._registry_seen: Optional[tuple] = None
         self._registry_held: dict = {}
-        folders.set_data_dir(Path(data_dir))
+        if not self.aside:
+            folders.set_data_dir(Path(data_dir))
         self._lock = threading.Lock()
         # Each layout as last read or written, by file. Opening a file just
         # replaced costs about 130 ms on Windows while a scanner looks at it
