@@ -609,6 +609,10 @@ MERGED = {
 FROM_FORMS = {
     "FROM": "SELECT ?s ?o FROM <{iri}> WHERE {{ ?s ?p ?o }}",
     "FROM NAMED": "SELECT ?s ?o FROM NAMED <{iri}> WHERE {{ GRAPH ?g {{ ?s ?p ?o }} }}",
+    # The other three forms read as a SELECT does, so they are held to it (D-139).
+    "ASK FROM": "ASK FROM <{iri}> WHERE {{ ?s ?p ?o }}",
+    "CONSTRUCT FROM": "CONSTRUCT {{ ?s ?p ?o }} FROM <{iri}> WHERE {{ ?s ?p ?o }}",
+    "DESCRIBE FROM": "DESCRIBE <http://example.org/out> FROM <{iri}>",
 }
 
 
@@ -685,8 +689,14 @@ def test_rdflib_itself_never_loads_a_from_address(form, outside):
     """Lock 2 on its own: straight to the view, past _prepare."""
     view = _two_graphs()
     assert len(list(view.query("SELECT ?s WHERE { ?s ?p ?o }"))) == 2
-    rows = [str(term) for row in view.query(FROM_FORMS[form].format(iri=outside)) for term in row]
-    assert MARKER not in rows
+    result = view.query(FROM_FORMS[form].format(iri=outside))
+    if result.type == "ASK":
+        # The two graphs answer yes on their own, so the file is asked for by
+        # what only it holds.
+        result = view.query(f'ASK FROM <{outside}> WHERE {{ ?s ?p "{MARKER}" }}')
+        assert result.askAnswer is False
+        return
+    assert MARKER not in [str(term) for row in result for term in row]
 
 
 def test_rdflib_graph_loading_is_switched_off():

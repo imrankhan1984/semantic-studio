@@ -59,6 +59,18 @@ export function sendable(iris: string[]): string[] {
   return out;
 }
 
+/** Whether the rows are statements: a CONSTRUCT's or a DESCRIBE's answer. */
+export function isStatements(results: SparqlResults): boolean {
+  return results.form === "CONSTRUCT" || results.form === "DESCRIBE";
+}
+
+/** An ASK's answer in words, for the results area and the live region. */
+export function answerSentence(answer: boolean): string {
+  return answer
+    ? "Yes. At least one match was found."
+    : "No. Nothing matches what the query describes.";
+}
+
 /** The ratio a search pick centres at (GraphView's centerOn). */
 export const SINGLE_RESULT_RATIO = 0.25;
 
@@ -76,8 +88,12 @@ const MAX_FRAME_RATIO = 1.2;
 export function resultIris(results: SparqlResults | null): string[] {
   if (!results) return [];
   const seen = new Set<string>();
+  // A statement's middle term says how the other two are linked; ringing it
+  // would mark a property the query did not find.
+  const statements = isStatements(results);
   for (const row of results.rows) {
-    for (const term of row) {
+    for (const [column, term] of row.entries()) {
+      if (statements && column === 1) continue;
       if (term?.type === "uri" && !seen.has(term.value)) seen.add(term.value);
     }
   }

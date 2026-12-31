@@ -161,7 +161,7 @@ def test_listing_never_runs_anything(shapes_oid, monkeypatch):
         raise AssertionError("listing executed a query")
 
     # Both names: the router imported execute_select directly.
-    monkeypatch.setattr(ontologies, "execute_select", refuse)
+    monkeypatch.setattr(ontologies, "execute_query", refuse)
     monkeypatch.setattr(sparql_exec, "prepare_select", refuse)
     assert _listing(shapes_oid)["total"] == 5
 

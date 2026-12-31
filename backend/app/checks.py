@@ -1448,8 +1448,9 @@ def definitions(run: Run) -> dict:
 
 def competency_questions(graph: Graph, saved: list, key: str, timeout: float, reading=None) -> list[dict]:
     """A project's saved queries, each run on the document as its question
-    (5.8): the true row count, counted past one row kept. Every one passes
-    prepare_select inside execute_select, with the row cap and the timeout;
+    (5.8): the true row count, counted past one row kept; an ASK counts one
+    for yes and none for no, its natural reading as a question. Every one
+    passes the read-only gate in execute_query, with the cap and the timeout;
     one asking another service is not run, as the report promises to run on
     this computer alone and a SERVICE call would send the model's text out."""
     out = []
@@ -1460,10 +1461,12 @@ def competency_questions(graph: Graph, saved: list, key: str, timeout: float, re
             if sparql_exec.asks_a_service(text):
                 item["error"] = QUESTION_SERVICE
             else:
-                result = sparql_exec.execute_select(
+                result = sparql_exec.execute_query(
                     graph, text, max_rows=1, timeout=timeout, key=key, reading=reading, count_all=True,
                 )
-                item["total"] = result["total"]
+                if result["form"] == "ASK":
+                    item["answer"] = result["answer"]
+                item["total"] = int(item["answer"]) if "answer" in item else result["total"]
         except sparql_exec.QueryTimeout:
             item["error"] = QUESTION_TIMEOUT
         except (sparql_exec.QueryError, sparql_exec.QueryBusy) as exc:

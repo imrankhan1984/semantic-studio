@@ -39,7 +39,8 @@ EXPECTED OUTPUT
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import ResultsTable, { describeServices } from "./ResultsTable";
+import { resultIris } from "../sparql/resultNodes";
+import ResultsTable, { NO_TURTLE, describeServices } from "./ResultsTable";
 import type { ServiceCall, SparqlResults, SparqlTerm } from "../types";
 
 // The download helper is mocked so the export tests can assert the Blob and
@@ -668,5 +669,60 @@ describe("ResultsTable SERVICE endpoints (external-access AC-32)", () => {
   it("is shown even when no rows came back", () => {
     renderTable({ ...resultsWith(0), vars: ["s"], services: [call({ rows: 0 })] });
     expect(screen.getByText("Includes results from query.wikidata.org.")).toBeTruthy();
+  });
+});
+
+describe("ResultsTable for the other query forms (D-139)", () => {
+  const uri = (n: string) => ({ type: "uri" as const, value: `http://x/${n}`, label: n });
+  const statements: SparqlResults = {
+    form: "CONSTRUCT",
+    vars: ["subject", "predicate", "object"],
+    rows: [[uri("a"), uri("p"), uri("b")]],
+    rowCount: 1,
+    truncated: false,
+    durationMs: 3,
+    turtle: "<http://x/a> <http://x/p> <http://x/b> .",
+  };
+
+  it("shows an ASK as one sentence that Clear results removes", () => {
+    const { onClear } = renderTable({
+      form: "ASK", answer: false, vars: [], rows: [], rowCount: 0, truncated: false, durationMs: 1,
+    });
+    expect(screen.getByText("No. Nothing matches what the query describes.")).toBeTruthy();
+    expect(document.querySelector("table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear results" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts statements and exports them as Turtle in place of JSON", async () => {
+    renderTable(statements);
+    expect(document.querySelector(".results-header")?.textContent).toContain("STATEMENTS 1");
+    expect(screen.queryByRole("button", { name: "Export JSON" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Export Turtle" }));
+    const [blob, name] = triggerDownload.mock.calls[0];
+    expect(name).toBe("Acme-Core-results.ttl");
+    expect(blob.size).toBe(statements.turtle!.length);
+  });
+
+  it("asks before a capped export, and says so inside the file", () => {
+    renderTable({ ...statements, truncated: true });
+    fireEvent.click(screen.getByRole("button", { name: "Export Turtle" }));
+    expect(triggerDownload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Export anyway" }));
+    expect(triggerDownload.mock.calls[0][0].size).toBeGreaterThan(statements.turtle!.length);
+  });
+
+  it("keeps Export Turtle reachable, and says why it does nothing", () => {
+    renderTable({ ...statements, turtle: null });
+    const button = screen.getByRole("button", { name: "Export Turtle" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.title).toBe(NO_TURTLE);
+    fireEvent.click(button);
+    expect(triggerDownload).not.toHaveBeenCalled();
+  });
+
+  it("rings a statement's two ends and never its property", () => {
+    expect(resultIris(statements)).toEqual(["http://x/a", "http://x/b"]);
+    expect(resultIris({ ...statements, form: "SELECT" })).toHaveLength(3);
   });
 });

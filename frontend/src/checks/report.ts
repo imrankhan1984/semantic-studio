@@ -160,6 +160,12 @@ export const NO_QUESTIONS =
  *  with it, never a colour alone. */
 export function questionLine(q: CompetencyQuestion): { level: CheckLevel | null; text: string } {
   if (q.error) return { level: null, text: `${q.name}: ${q.error}` };
+  // An ASK is a question already: its answer, not a count of rows.
+  if (q.answer !== undefined) {
+    return q.answer
+      ? { level: null, text: `${q.name}: yes` }
+      : { level: "Worth a look", text: `${q.name}: no` };
+  }
   if (!q.total) return { level: "Worth a look", text: `${q.name} returns nothing.` };
   return { level: null, text: `${q.name}: ${plural(q.total, "row", "rows")}` };
 }

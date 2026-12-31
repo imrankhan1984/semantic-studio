@@ -193,7 +193,8 @@ export function queryScopeText(includeImports: boolean, importsCount: number | n
 }
 
 export const DISCARD_TEXT = "Your text changes will be discarded.";
-export const ONLY_SELECT = "Only SELECT queries can run here.";
+export const READ_FORMS = ["SELECT", "ASK", "CONSTRUCT", "DESCRIBE"];
+export const ONLY_READING = "Only SELECT, ASK, CONSTRUCT and DESCRIBE queries can run here.";
 export const CUT_SHORT = "This query is longer than 100 KB and was cut short, so it cannot run.";
 export const SHACL_VARIABLES_NOTE =
   "This query uses $this or $value, which a SHACL engine fills in. Run here, they are ordinary variables.";
@@ -202,7 +203,7 @@ export const SHACL_VARIABLES_NOTE =
 export function embeddedOptions(query: EmbeddedQuery) {
   return {
     name: query.label,
-    runBlocked: query.form !== "SELECT" ? ONLY_SELECT : query.truncated ? CUT_SHORT : null,
+    runBlocked: !READ_FORMS.includes(query.form) ? ONLY_READING : query.truncated ? CUT_SHORT : null,
     note: query.shaclVariables ? SHACL_VARIABLES_NOTE : null,
   };
 }

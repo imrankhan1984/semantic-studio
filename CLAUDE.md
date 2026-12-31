@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2607 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2370 tests, vitest
+cd backend  && python -m pytest tests    # 2634 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2375 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -139,7 +139,10 @@ operating system's certificates, D-123, imported by `network_broker.py`
 alone). Adding one is
 a decision that belongs in a spec, not in a commit.
 
-**4. SPARQL execution is SELECT-only.** `prepare_select` in `sparql_exec.py` is
+**4. SPARQL execution only reads.** `_gate` in `sparql_exec.py` classifies the
+query's form and refuses one its caller does not allow: the Query page and the
+competency questions allow SELECT, ASK, CONSTRUCT and DESCRIBE (`READ_FORMS`),
+every other caller SELECT alone (`prepare_select`, D-139). It is
 a security control, not a convenience. Do not widen it without a spec that says
 to, and do not remove the row cap or the wall-clock timeout.
 
@@ -224,7 +227,8 @@ backend/app/
                      the namespace index and the filters before the budget
                      (D-138)
   query_schema.py    Class-level schema powering the visual query builder
-  sparql_exec.py     SELECT-only execution, row cap, wall-clock timeout
+  sparql_exec.py     Read-only execution (D-139): the form gate, the cap on rows or
+                     statements, wall-clock timeout
   embedded_queries.py  SPARQL stored in the file (SHACL, SPIN), listed never run
   shacl.py           Validation on demand with pySHACL: one panel per shape, sentences
   reasoning.py       Reasoning on demand (D-102 to D-104): the spawned run, Stop,
@@ -404,6 +408,7 @@ leaves one behind.
 - Query's four switches are independent toggles with `aria-pressed`, never a single-choice control. [Explore and Query layout]
 - A parser's message reaches a person only through `parse_errors.py`; the raw text is shown only as text, under *Technical details* (D-112). [Load and Shapes]
 - The sentence explains the attempt of the format the file claims to be, else the furthest; a message the table knows counts as a sign of RDF. [Load and Shapes]
+- CONSTRUCT and DESCRIBE are evaluated by `_statements`, never by `graph.query`: rdflib builds the whole answer before a cap can count it; `test_the_cap_acts_while_the_answer_is_built` counts the reads (D-139). [Query forms]
 - A timed-out query is stopped from outside, on a thread of its own, and only while armed in its query, never inside a SERVICE call, and resent, as a finaliser can swallow one; its end is its thread's end; the worker holds the read lock, and the timeout starts once it has it (D-108). [stopped from outside]
 
 **Sentences**

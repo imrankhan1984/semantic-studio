@@ -219,6 +219,13 @@ export interface SparqlTerm {
 
 // The full result set of a SPARQL query.
 export interface SparqlResults {
+  // Which kind of query answered (D-139). A CONSTRUCT or DESCRIBE answers in
+  // statements: three columns, one row each. Absent means SELECT.
+  form?: "SELECT" | "ASK" | "CONSTRUCT" | "DESCRIBE";
+  // An ASK's yes or no; it has no columns and no rows.
+  answer?: boolean;
+  // The statements as Turtle, or null when one cannot be written in it.
+  turtle?: string | null;
   vars: string[];
   rows: (SparqlTerm | null)[][];
   rowCount: number;

@@ -126,7 +126,7 @@ from ..hierarchy import with_inferred
 from ..loads import LoadAlreadyRunning, LoadCancelled, running_loads
 from ..projects import split_document_id
 from ..query_schema import describe_query_node
-from ..sparql_exec import QueryBusy, QueryError, QueryTimeout, execute_select
+from ..sparql_exec import QueryBusy, QueryError, QueryTimeout, execute_query
 from ..store import (
     BOUNDED_SOURCE_FROM,
     ParseError,
@@ -1147,7 +1147,9 @@ def get_query_node(oid: str, iri: str = Query(...), imports: bool = IMPORTS_PARA
 
 @router.post("/{oid}/sparql")
 def run_sparql(oid: str, request: SparqlRequest, imports: bool = IMPORTS_PARAM) -> dict:
-    """POST /{oid}/sparql -> run a SELECT query and return the result rows.
+    """POST /{oid}/sparql -> run a query that reads and return its answer: the
+    rows of a SELECT, the statements of a CONSTRUCT or DESCRIBE, or an ASK's
+    yes or no (D-139).
 
     Maps the executor's exceptions to HTTP: timeout -> 504, bad/forbidden
     query -> 400, a timed-out query of this ontology still stopping -> 409
@@ -1160,7 +1162,7 @@ def run_sparql(oid: str, request: SparqlRequest, imports: bool = IMPORTS_PARAM) 
     try:
         # The worker takes the read lock itself: held here, the worker would
         # wait on it, and a stopped query would read on after it was let go.
-        result = execute_select(graph, request.query, key=oid, reading=ontology.reading)
+        result = execute_query(graph, request.query, key=oid, reading=ontology.reading)
         if imports:
             result["importDocuments"] = imports_service.merged(ontology)["documents"]
         # What the results covered: the switched-on data snapshots, which

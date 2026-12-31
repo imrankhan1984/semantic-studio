@@ -917,6 +917,8 @@ export interface CompetencyQuestion {
   name: string;
   /** The true row count; absent when the question could not run. */
   total?: number;
+  /** An ASK's yes or no. */
+  answer?: boolean;
   error?: string;
 }
 

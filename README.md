@@ -297,17 +297,18 @@ the builder exactly as you left it. **Run** (or Ctrl+Enter) runs the text;
 editor. **Open .rq file…** and **Download .rq** read and write query files
 in the browser; nothing is sent until you run or save. If the loaded file
 stores queries itself — SHACL `sh:select`, `sh:construct`, `sh:ask`, or SPIN
-`sp:text` — they are listed under **Queries in this file**. SELECT queries
-run; the other forms open read-only. Query text is limited to 100 KB.
+`sp:text` — they are listed under **Queries in this file**. The ones that
+read (`SELECT`, `ASK`, `CONSTRUCT`, `DESCRIBE`) run; an update opens read-only. Query text is limited to 100 KB.
 
 SKOS taxonomies are fully supported: `skos:Concept` and friends are steppable
 types, and a self-hop offers both `broader` and `^broader` (narrower), so
 `?concept (^skos:broader)+ ?descendant` is a few clicks away.
 
-**Limits.** Queries run against the ontology loaded in the app. Federated
-queries using `SERVICE` are refused. Remote SPARQL
-endpoints are not supported yet. Execution is SELECT-only, capped at 1,000
-rows and 30 seconds, and unbounded `*` / `+` modifiers on very large graphs
+**Limits.** Queries run against the ontology loaded in the app. A `SERVICE`
+block asks before it calls its endpoint, and sends only the text you approved.
+`SELECT`, `ASK`, `CONSTRUCT` and `DESCRIBE` run; none of them changes the
+ontology, and updates are refused. An answer is capped at 1,000 rows or
+statements and 30 seconds, and unbounded `*` / `+` modifiers on very large graphs
 can be slow.
 
 ## Publishing documentation
@@ -621,7 +622,7 @@ The image stores ontologies in the `/data` volume:
   literal properties a class carries, derived from both declared
   `rdfs:domain`/`rdfs:range` (propagated down `rdfs:subClassOf`) and the
   instance data actually present.
-- `backend/app/sparql_exec.py` — SELECT-only execution with a row cap and a
+- `backend/app/sparql_exec.py` — read-only execution with a row cap and a
   wall-clock timeout on a worker thread.
 - `frontend/src/sparql/generate.ts` — pure, unit-tested state → SPARQL
   generator; `useQueryBuilder.ts` holds the builder state shared by the graph

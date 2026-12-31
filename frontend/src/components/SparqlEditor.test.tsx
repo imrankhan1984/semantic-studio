@@ -43,7 +43,7 @@ EXPECTED OUTPUT
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import QueryPanel, { CUT_SHORT, DISCARD_TEXT, ONLY_SELECT, SHACL_VARIABLES_NOTE } from "./QueryPanel";
+import QueryPanel, { CUT_SHORT, DISCARD_TEXT, embeddedOptions, ONLY_READING, SHACL_VARIABLES_NOTE } from "./QueryPanel";
 import { FORK_NOTICE } from "./SparqlEditor";
 import { generateSparql } from "../sparql/generate";
 import { MAX_QUERY_BYTES, NOT_UTF8, RUN_HELP, STARTED_HELP, TOO_LARGE_TO_OPEN } from "../sparql/textQuery";
@@ -606,8 +606,8 @@ describe("queries stored in the file (AC-11)", () => {
       subject: null,
       label: "Person shape",
       predicate: "http://www.w3.org/ns/shacl#ask",
-      form: "ASK",
-      text: "ASK { $this ?p ?o }",
+      form: "UPDATE",
+      text: "DELETE WHERE { $this ?p ?o }",
       truncated: false,
       shaclVariables: true,
     },
@@ -641,7 +641,7 @@ describe("queries stored in the file (AC-11)", () => {
     expect(api.getEmbeddedQueries).toHaveBeenCalledTimes(1);
 
     const askRow = (await screen.findByText("Person shape")).closest(".saved-row") as HTMLElement;
-    expect(askRow.textContent).toContain("ASK");
+    expect(askRow.textContent).toContain("UPDATE");
     expect(askRow.textContent).toContain("uses $this or $value");
 
     // A SELECT opens editable and runs.
@@ -652,14 +652,18 @@ describe("queries stored in the file (AC-11)", () => {
     });
     expect(api.runSparql).toHaveBeenCalledWith("ont-1", QUERIES[0].text, false);
 
-    // An ASK opens read-only with Run disabled and its reason as the label.
+    // An update opens read-only with Run disabled and its reason as the label.
     fireEvent.click(screen.getByRole("button", { name: "Person shape" }));
     expect(textarea().value).toBe(QUERIES[1].text);
     expect(textarea().readOnly).toBe(true);
-    const run = screen.getByRole("button", { name: `Run. ${ONLY_SELECT}` });
+    const run = screen.getByRole("button", { name: `Run. ${ONLY_READING}` });
     expect((run as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(ONLY_SELECT)).toBeTruthy();
+    expect(screen.getByText(ONLY_READING)).toBeTruthy();
     expect(screen.getByText(SHACL_VARIABLES_NOTE)).toBeTruthy();
+    // The other three forms that read open as a SELECT does (D-139).
+    for (const form of ["SELECT", "ASK", "CONSTRUCT", "DESCRIBE"] as const) {
+      expect(embeddedOptions({ ...QUERIES[0], form }).runBlocked).toBeNull();
+    }
 
     // A text cut at 100 KB is not the author's query and does not run.
     fireEvent.click(screen.getByRole("button", { name: "Long one" }));

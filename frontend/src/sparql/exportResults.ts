@@ -164,7 +164,7 @@ export function toJson(results: SparqlResults): string {
  * user- or file-supplied, so it is reduced to characters that are legal and
  * safe in a filename, matching the documentation export's own filename rule.
  */
-export function resultsFilename(ontologyName: string | undefined | null, ext: "csv" | "json"): string {
+export function resultsFilename(ontologyName: string | undefined | null, ext: "csv" | "json" | "ttl"): string {
   const slug = (ontologyName ?? "")
     .replace(/\.[A-Za-z0-9]+$/, "") // drop a trailing file extension on the name
     .replace(/[^A-Za-z0-9._-]+/g, "-")

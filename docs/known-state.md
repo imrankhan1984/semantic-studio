@@ -3876,3 +3876,22 @@ EXPECTED OUTPUT
   plain triple sets otherwise. Canonicalizing every term instead would cost
   `test_budget_changes` its budget on 10,000 terms; only the terms with a
   blank node pay for it.
+
+### Query forms (Q-4, D-139)
+
+- **CONSTRUCT and DESCRIBE never go through `graph.query`.** rdflib's
+  `evalConstructQuery` and `evalDescribeQuery` add every statement to a new
+  graph and return it, so a cap applied to the result acts after the whole
+  answer is in memory. `_statements` asks rdflib for the pattern's solutions
+  (`evalPart`, which still runs our SERVICE handler) and builds one statement
+  at a time, so the 1,001st ends the query. The test's graph is endless: with
+  rdflib's own evaluation it can only time out.
+- **The gate has two callers' policies, not one rule.** `_gate(query, forms)`
+  classifies; `_prepare` is the same gate at SELECT alone, for the pinned
+  checks. Widening `SELECT_ONLY` would let a check file change its form.
+- **An answer in statements is a table of three columns** (`subject`,
+  `predicate`, `object`), so paging, sorting, CSV and the graph's rings needed
+  no second path. The rings skip the middle column.
+- **`turtle` can be null.** A query can build an address such as
+  `http://a> <b`, which rdflib refuses to serialize. The row is still shown.
+- **`DESCRIBE *` is refused with a sentence**: rdflib 7.6 fails to translate it.

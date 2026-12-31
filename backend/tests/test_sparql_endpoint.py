@@ -39,6 +39,7 @@ EXPECTED OUTPUT
 ================================================================================
 """
 
+import itertools
 import json
 import threading
 import time
@@ -47,7 +48,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from rdflib import Graph
+from rdflib import Graph, Literal, URIRef
 from rdflib.plugins.sparql import prepareQuery
 
 from app import sparql_exec
@@ -61,6 +62,7 @@ from app.sparql_exec import (
     SERVICE_NODE_NAME,
     QueryError,
     find_services,
+    execute_query,
     execute_select,
     prepare_select,
 )
@@ -132,14 +134,86 @@ def test_update_is_rejected(ontology_id):
     assert response.status_code == 400
 
 
-def test_construct_and_ask_are_rejected(ontology_id):
-    for query in (
-        f"PREFIX : <{SPACE}> CONSTRUCT {{ ?s ?p ?o }} WHERE {{ ?s ?p ?o }}",
-        f"PREFIX : <{SPACE}> ASK {{ ?s a :Planet }}",
-    ):
-        response = client.post(f"/api/ontologies/{ontology_id}/sparql", json={"query": query})
-        assert response.status_code == 400, query
-        assert "SELECT" in response.json()["detail"]
+def _ask(ontology_id, query):
+    response = client.post(f"/api/ontologies/{ontology_id}/sparql", json={"query": f"PREFIX : <{SPACE}> {query}"})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_a_select_says_its_form(ontology_id):
+    body = _ask(ontology_id, "SELECT ?p WHERE { ?p a :Planet }")
+    assert body["form"] == "SELECT" and "turtle" not in body and "answer" not in body
+
+
+def test_ask_answers_yes_or_no(ontology_id):
+    yes = _ask(ontology_id, "ASK { ?s a :Planet }")
+    assert (yes["form"], yes["answer"], yes["vars"], yes["rows"]) == ("ASK", True, [], [])
+    assert _ask(ontology_id, "ASK { :Earth a :Rover }")["answer"] is False
+
+
+def test_construct_answers_with_statements_and_changes_nothing(ontology_id):
+    before = client.get(f"/api/ontologies/{ontology_id}/source").text
+    body = _ask(ontology_id, "CONSTRUCT { ?p :isWorld true . ?p :isWorld true } WHERE { ?p a :Planet }")
+    assert body["form"] == "CONSTRUCT" and body["vars"] == ["subject", "predicate", "object"]
+    # One statement per planet, though the template builds it twice.
+    assert {row[0]["value"] for row in body["rows"]} == {SPACE + "Earth", SPACE + "Mars"} and body["rowCount"] == 2
+    made = Graph().parse(data=body["turtle"], format="turtle")
+    assert len(made) == 2 and f"@prefix : <{SPACE}>" in body["turtle"]
+    assert client.get(f"/api/ontologies/{ontology_id}/source").text == before
+
+
+def test_construct_leaves_out_what_is_not_a_statement(graph):
+    result = execute_query(graph, f"CONSTRUCT {{ ?o ?p ?s . ?s ?p ?o }} WHERE {{ <{SPACE}Earth> ?p ?o . ?s ?p ?o }}")
+    assert result["rowCount"] and all(row[0]["type"] != "literal" for row in result["rows"])
+
+
+def test_the_short_construct_runs_with_a_limit(graph):
+    result = execute_query(graph, "CONSTRUCT WHERE { ?s a ?t } ORDER BY ?s LIMIT 2")
+    assert result["rowCount"] == 2
+
+
+def test_describe_follows_blank_nodes_and_ends_on_a_cycle():
+    g = Graph().parse(
+        data="@prefix : <http://x/> . :A :part _:b ; :next :B . _:b :value 1 ; :back _:b . :B :value 2 .", format="turtle"
+    )
+    result = execute_query(g, "DESCRIBE <http://x/A>")
+    # A's two statements and the blank node's two; B is named, so it is not opened.
+    assert result["form"] == "DESCRIBE" and result["rowCount"] == 4
+    by_variable = execute_query(g, "DESCRIBE ?s WHERE { ?s <http://x/value> 2 }")
+    assert [row[0]["value"] for row in by_variable["rows"]] == ["http://x/B"]
+
+
+def test_describe_star_says_what_to_write(ontology_id):
+    response = client.post(f"/api/ontologies/{ontology_id}/sparql", json={"query": "DESCRIBE * WHERE { ?s ?p ?o }"})
+    assert response.status_code == 400 and response.json()["detail"] == sparql_exec.DESCRIBE_ALL_DETAIL
+
+
+def test_a_statement_turtle_cannot_hold_is_shown_without_turtle(graph):
+    result = execute_query(
+        graph, "CONSTRUCT { ?u a ?s } WHERE { ?s a ?t BIND(IRI('http://a> <b') AS ?u) } LIMIT 1"
+    )
+    assert result["rowCount"] == 1 and result["turtle"] is None
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }", "DESCRIBE <http://x/many>", "DESCRIBE ?s WHERE { ?s ?p ?o }"],
+)
+def test_the_cap_acts_while_the_answer_is_built(query):
+    """D-139: rdflib builds the whole answer before a statement can be counted,
+    so the reads are counted here, not only the statements returned."""
+    read = []
+
+    class Endless(Graph):
+        def triples(self, pattern):
+            for n in itertools.count():
+                read.append(n)
+                yield (URIRef("http://x/many"), URIRef("http://x/p"), Literal(n))
+
+    result = execute_query(Endless(), query, max_rows=5, timeout=20)
+    assert result["rowCount"] == 5 and result["truncated"] is True
+    assert len(read) < 20
+    assert len(Graph().parse(data=result["turtle"], format="turtle")) == 5
 
 
 def test_malformed_query_is_rejected(ontology_id):
@@ -161,9 +235,11 @@ def test_row_cap_truncates(graph):
     assert result["truncated"] is True
 
 
-def test_execute_select_rejects_non_select(graph):
-    with pytest.raises(QueryError):
-        execute_select(graph, "ASK { ?s ?p ?o }")
+@pytest.mark.parametrize("query", ["ASK { ?s ?p ?o }", "CONSTRUCT WHERE { ?s ?p ?o }", "DESCRIBE <http://x/a>"])
+def test_execute_select_rejects_non_select(graph, query):
+    for gate in (lambda: execute_select(graph, query), lambda: prepare_select(query)):
+        with pytest.raises(QueryError, match="Only SELECT"):
+            gate()
 
 
 def test_query_schema_and_node_endpoints(ontology_id):
@@ -480,7 +556,7 @@ def test_query_text_over_100_kb_is_refused_before_parsing(ontology_id, monkeypat
     def refuse(*_args, **_kwargs):
         raise AssertionError("an oversized query reached the executor")
 
-    monkeypatch.setattr(ontologies, "execute_select", refuse)
+    monkeypatch.setattr(ontologies, "execute_query", refuse)
     padded = PLANETS + "\n#" + "x" * MAX_QUERY_CHARS
     response = client.post(f"/api/ontologies/{ontology_id}/sparql", json={"query": padded})
     assert response.status_code == 422
