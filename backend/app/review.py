@@ -42,7 +42,7 @@ from __future__ import annotations
 import time
 from typing import Optional
 
-from . import checks, reasoning, settings
+from . import checks, reasoning, requirements, settings
 from .editing import NotOpen, editing_service
 from .projects import split_document_id
 from .sparql_exec import QueryError
@@ -58,7 +58,7 @@ NOT_ALL = (
     "The reasoner finds the common contradictions, not every one OWL can express."
 )
 SKIPPED_STAND_INS = "Some “at least one” rules were not tried: the model is large."
-NO_QUESTIONS = "No questions yet. Save a query for each thing the model must answer, and the review runs them."
+NO_QUESTIONS = "No questions yet. Write what the model must answer on the Requirements page, and the review asks it."
 NO_SHAPES = "No rules for data yet. Add them on the Shapes tab."
 
 
@@ -148,6 +148,24 @@ def _answers(questions: Optional[list]) -> dict:
     return _part("questions", PASS, f"{'The question is' if n == 1 else f'All {n} questions are'} answered.", [])
 
 
+def _asked(result: dict) -> dict:
+    """The Requirements page's questions (requirements 5.4): each against
+    what a right answer is, so *none* can be the right one."""
+    counts, total = result["counts"], len(result["questions"])
+    findings = [
+        {"iri": None, "sentence": f"“{q['text']}”: {q['says']}", "query": q["query"], "from": "requirements"}
+        for verdict in (FAIL, NOT_YET) for q in result["questions"] if q["verdict"] == verdict
+    ]
+    waiting = f"{counts[NOT_YET]} of {_s(total, 'question')} {'has' if counts[NOT_YET] == 1 else 'have'} no query yet."
+    if counts[FAIL]:
+        sentence = f"{counts[FAIL]} of {_s(total, 'question')} {'is' if counts[FAIL] == 1 else 'are'} not answered as {'it' if counts[FAIL] == 1 else 'they'} should be."
+        return _part("questions", FAIL, sentence, findings, notes=[waiting if counts[NOT_YET] else None])
+    if counts[NOT_YET]:
+        return _part("questions", NOT_YET, waiting, findings)
+    said = "The question is" if total == 1 else f"All {total} questions are"
+    return _part("questions", PASS, f"{said} answered as {'it' if total == 1 else 'they'} should be.", [])
+
+
 def _designed(report: dict) -> dict:
     if report.get("overCap"):
         cap = report["overCap"]
@@ -230,8 +248,10 @@ def run(pid: str, imports: bool = False, service=None) -> dict:
     parts = [_consistent(result, outcome.all_stood_in if outcome is not None else True)]
     try:
         report = checks_report(primary, service)
-        parts += [_answers((report.get("aids") or {}).get("questions")), _designed(report)]
-        if report.get("overCap"):
+        asked = requirements.results(service, pid) if requirements.read(service.projects, pid)["questions"] else None
+        answers = _asked(asked) if asked is not None else _answers((report.get("aids") or {}).get("questions"))
+        parts += [answers, _designed(report)]
+        if report.get("overCap") and asked is None:
             parts[1] = _part("questions", NOT_YET, "Not run: the model is too large for the checks.", [])
     except (QueryError, ParseError) as exc:
         parts += [_part("questions", NOT_YET, str(exc), []), _part("design", NOT_YET, str(exc), [])]

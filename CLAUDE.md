@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2753 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2417 tests, vitest
+cd backend  && python -m pytest tests    # 2768 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2420 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -269,8 +269,10 @@ backend/app/
   agent_access.py    Which AI agents may use the app and what of it (D-145): each
                      agent's key kept as its SHA-256, the projects and the
                      library opened to agents, what they did lately
-  agent_tools.py     The agents' twelve tools, ten reading and two for proposals, and the five ready-made
+  agent_tools.py     The agents' thirteen tools, eleven reading and two for proposals, and the eight ready-made
                      tasks; every answer with file text marks it as data
+  requirements.py    What a model is for and must answer (D-147): requirements.json,
+                     each question judged against a right answer, terms unused
   proposals.py       What agents want to change (D-146): tried on a copy, its
                      effect told, kept in .proposals/, accepted by a person only
   agent_bridge.py    For agents that only start programs: stdin to /mcp on
@@ -342,6 +344,7 @@ frontend/src/
                      table both sides test), the tree's order and words
                      (tree.ts), and the tab strip's rows and the remembered
                      tabs (tabs.ts, D-132)
+  requirementWords.ts  The Requirements page's words (D-147)
   proposalWords.ts   The Proposals page's words (D-146); useWaitingProposals.ts
                      asks for the count every five seconds
   agentWords.ts      Settings → Agents' words, the privacy sentence first (D-145)
@@ -628,6 +631,9 @@ leaves one behind.
 - `agent_tools.py` reaches `proposals.submit` and `listing` alone; `accept`, `refuse` and `set_locked` are the page's, and `test_proposals.py` scans for any other use (D-146). [Proposals]
 - An effect is worked out on a copy with an `EditingService` and an id of its own, never on the open project; `review.run` takes that service. [Proposals]
 - A lock is judged by what is stated about the term before and after on the copy, never by the terms the changes name: removing a parent moves its children. [Proposals]
+- A question's kept answer is written by `requirements.keep_answer` alone; the page's save carries it over and never sends one (D-147). [Requirements]
+- The Requirements page saves one save after another, each naming the version the last one gave, and saves when it goes: a field taken away gives no blur. [Requirements]
+- With questions on the Requirements page the review judges those, else the saved queries as before. [Requirements]
 - Accepting tries the kept changes on a copy, then on the project, and undoes what it made if one fails: all or none. [Proposals]
 - The protocol is written in `routers/agents.py`; its judge is the official client in `test_agent_access.py`, a development dependency only, in both versions. [Agent door]
 - A tool's answer that carries text from a file carries `NOTE`, and is capped with what was left out said. [Agent door]

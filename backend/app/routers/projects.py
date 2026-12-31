@@ -84,7 +84,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import proposals, reasoning, references, review, settings, vocabularies
+from .. import proposals, reasoning, references, requirements, review, settings, vocabularies
 from ..dependencies import SourceMoved
 from ..editing import (
     AlreadyDefined,
@@ -869,6 +869,47 @@ def set_aside(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
         raise HTTPException(status_code=422, detail="Name the check, the term and why, in at most 500 characters.") from exc
     with _errors():
         return editing_service.set_aside(pid, body.check, body.iri, body.reason)
+
+
+# --- what the model must answer (requirements 5, D-147) -------------------------
+
+
+@contextmanager
+def _requirement_errors():
+    try:
+        with _errors():
+            yield
+    except requirements.Moved as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except requirements.RequirementsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/{pid}/requirements")
+def get_requirements(pid: str) -> dict:
+    with _requirement_errors():
+        return requirements.read(project_store, pid)
+
+
+@router.put("/{pid}/requirements")
+def put_requirements(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    with _requirement_errors():
+        project_store.folder(pid)
+        return requirements.write(project_store, pid, body or {})
+
+
+@router.post("/{pid}/requirements/run")
+def run_requirements(pid: str) -> dict:
+    """Ask every question of the model as it stands."""
+    with _requirement_errors():
+        return requirements.results(editing_service, pid)
+
+
+@router.post("/{pid}/requirements/{question}/keep")
+def keep_requirement_answer(pid: str, question: str) -> dict:
+    """Today's answer becomes the one expected."""
+    with _requirement_errors():
+        return requirements.keep_answer(editing_service, pid, question)
 
 
 # --- agents' proposals (agent-proposals 5.3, D-146) -----------------------------

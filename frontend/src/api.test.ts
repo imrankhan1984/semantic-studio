@@ -240,6 +240,11 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setAgentProject: () => api.setAgentProject("prj-1", "read"),
   getAgents: () => api.getAgents(),
   reviewProject: () => api.reviewProject("prj-1", false),
+  getRequirements: () => api.getRequirements("prj-1"),
+  putRequirements: () =>
+    api.putRequirements("prj-1", { purpose: "", scope: "", outOfScope: "", audience: "", questions: [], version: 0 }),
+  runRequirements: () => api.runRequirements("prj-1"),
+  keepAnswer: () => api.keepAnswer("prj-1", "cq-1"),
   getProposals: () => api.getProposals("prj-1"),
   countProposals: () => api.countProposals("prj-1"),
   checkProposal: () => api.checkProposal("prj-1", "prp-1"),
@@ -328,12 +333,13 @@ describe("api client header (S-6)", () => {
     // folder), a PATCH (Locate…) and a DELETE (Remove from Home); a pinned
     // dependency one POST (Take the current version, projects-anywhere 5.9);
     // an agent's proposal three POSTs (check, accept, refuse) and a lock one
-    // PUT (agent-proposals 8).
+    // PUT (agent-proposals 8); the requirements a PUT and two POSTs (ask,
+    // keep an answer).
     const expected = [
       ...Array(11).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(45).fill("POST"),
-      ...Array(13).fill("PUT"),
+      ...Array(47).fill("POST"),
+      ...Array(14).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);
     for (const request of mutating) {

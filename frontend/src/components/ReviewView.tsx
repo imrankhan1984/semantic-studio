@@ -50,7 +50,7 @@ interface Props {
   imports: boolean;
   ownBase: string | null;
   onOpen: (finding: CheckFinding, to: Destination) => void;
-  onQuestions: () => void;
+  onQuestions: (from: ReviewFinding["from"]) => void;
 }
 
 export default function ReviewView({
@@ -156,7 +156,7 @@ function Part({
 }: {
   part: ReviewPart;
   onOpen: (finding: ReviewFinding) => void;
-  onQuestions: () => void;
+  onQuestions: (from: ReviewFinding["from"]) => void;
 }) {
   const more = moreLine(part);
   return (
@@ -191,7 +191,7 @@ function Findings({
 }: {
   findings: ReviewFinding[];
   onOpen: (finding: ReviewFinding) => void;
-  onQuestions: () => void;
+  onQuestions: (from: ReviewFinding["from"]) => void;
 }) {
   return (
     <ul className="checks-findings">
@@ -208,12 +208,12 @@ function Findings({
               open
             </button>
           ) : (
-            finding.query && (
+            (finding.query || finding.from === "requirements") && (
               <button
                 type="button"
                 className="link-btn"
                 aria-label={`See the questions: ${finding.sentence}`}
-                onClick={onQuestions}
+                onClick={() => onQuestions(finding.from)}
               >
                 see the questions
               </button>

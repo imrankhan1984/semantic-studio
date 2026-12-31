@@ -227,7 +227,9 @@ SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
 # without case. `*.original.ttl` is the one-time backup Save writes beside
 # a file (D-083): found as a file of its own, it would put every term in
 # the project twice.
-RESERVED = {"project.json", "queries", "data", ".draft", ".trash"}
+# What the model is for and its questions (requirements 5.1, D-147).
+REQUIREMENTS = "requirements.json"
+RESERVED = {"project.json", REQUIREMENTS, "queries", "data", ".draft", ".trash"}
 RESERVED_SUFFIXES = (".layout.json", ".original.ttl")
 # Windows keeps these for devices, with any extension after them.
 DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}

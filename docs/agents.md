@@ -36,9 +36,12 @@ agent* text; the Claude Desktop text starts a program inside the container.
 - *Which missions went to Mars? Answer from the Space Exploration ontology only.*
 - *Is there already a term for "supplier" in this model?*
 
+- *Draft my project Shop from the questions it must answer.*
+- *Write the definitions my model lacks.*
+- *Give me a second opinion on what no rule can check.*
 - *Add what is missing for handling returns to my project Shop.*
 
-These five are also ready-made tasks (MCP prompts), which some agents list for you.
+These eight are also ready-made tasks (MCP prompts), which some agents list for you.
 
 ## When it proposes changes
 
@@ -75,6 +78,7 @@ export or a copy of the project.
 | `review_model` | The same review as the **Review** button |
 | `reason_over_model` | What follows that nobody wrote, and any contradiction |
 | `explain_conclusion` | Why one conclusion follows |
+| `read_requirements` | What the model is for, its questions and their results |
 | `propose_changes` | Proposes changes, and learns what they would break |
 | `read_proposals` | What was proposed, what you decided, and your notes |
 

@@ -8248,3 +8248,61 @@ kbd {
   width: min(100%, 520px);
   margin-top: 4px;
 }
+
+/* Requirements (requirements 5.2). */
+.requirements-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px 16px;
+  margin: 8px 0 16px;
+}
+
+.requirements-parts label > span {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.requirements-parts textarea,
+.requirements-questions > li > input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.requirements-parts textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.requirements-questions {
+  padding-left: 22px;
+}
+
+.requirements-questions > li {
+  margin: 0 0 14px;
+}
+
+.requirements-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.requirements-result {
+  margin: 6px 0 0;
+}
+
+.requirements-view .agents-connect input {
+  width: min(100%, 420px);
+}
+
+.proposal-query {
+  margin: 4px 0 6px 24px;
+}

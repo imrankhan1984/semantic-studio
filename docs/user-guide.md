@@ -63,6 +63,12 @@ What Semantic Studio does, page by page. To install it, see the README.
 - **Visual SPARQL query builder** (*Query* mode): build queries by clicking
   the graph — no SPARQL typing required. See
   [Building queries visually](#building-queries-visually).
+- **Say what the model must answer** (**View**, **Requirements**, in a project):
+  its purpose, what it covers and leaves out, who it is for, and its questions
+  in your own words. Choose the saved query that asks each one and what is
+  right: an answer, no answer, or today's answer, kept. The page and the review
+  say which questions fail and what changed, and the page lists the terms no
+  question uses.
 - **Review my model** (**Review**, beside *Save* in a project): one press answers
   four questions, with what to fix first. *Is it consistent?* names a class that
   can never have members and why (*every Van must have at least 2 wheels, and

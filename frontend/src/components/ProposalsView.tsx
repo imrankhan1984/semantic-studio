@@ -223,6 +223,12 @@ function Waiting({
                 {change.sentence} <span className="hint">{change.why}</span>
               </span>
             </label>
+            {change.query && (
+              <details className="proposal-query">
+                <summary>The query</summary>
+                <pre className="agents-paste">{change.query}</pre>
+              </details>
+            )}
           </li>
         ))}
       </ul>
