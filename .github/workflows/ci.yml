@@ -127,7 +127,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./
         with:
-          path: examples/space-exploration.ttl
+          path: backend/app/examples/middle-earth.ttl
 
   budgets:
     runs-on: ubuntu-latest
