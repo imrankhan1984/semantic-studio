@@ -3,7 +3,8 @@
 [← Back to the README](../README.md)
 
 An AI agent, such as Claude, can read your ontologies in Semantic Studio, query
-them and review them. It can change nothing. It connects through MCP (Model
+them, review them and, where you allow it, propose changes. Nothing it proposes
+is made until you accept it. It connects through MCP (Model
 Context Protocol), the common way agents use other applications.
 
 ## Before you connect one
@@ -21,8 +22,8 @@ Everything is closed until you open it.
      restart it.
    - **Another agent:** add the text to its list of MCP servers. The connection
      type is *Streamable HTTP*.
-3. Under **What agents may read**, tick the projects it may use, or your whole
-   library.
+3. Under **What agents may do**, choose for each project: nothing, read and
+   review, or also propose changes. Your library can be opened for reading.
 4. Open the project in Semantic Studio, and ask the agent about it.
 
 If you run Semantic Studio in Docker, use the Claude Code line or the *Another
@@ -35,7 +36,30 @@ agent* text; the Claude Desktop text starts a program inside the container.
 - *Which missions went to Mars? Answer from the Space Exploration ontology only.*
 - *Is there already a term for "supplier" in this model?*
 
-These four are also ready-made tasks (MCP prompts), which some agents list for you.
+- *Add what is missing for handling returns to my project Shop.*
+
+These five are also ready-made tasks (MCP prompts), which some agents list for you.
+
+## When it proposes changes
+
+Choose *Read, and propose changes* for the project. What the agent proposes
+appears within seconds as **1 proposal waiting** beside Review, and stays there
+until you decide, even if you close the project.
+
+- Each change is one sentence with the agent's reason. Untick what you do not
+  want; **Accept** makes the rest, **Refuse** makes nothing.
+- The effect is worked out on a copy before you see it: what the changes would
+  break or fix in the review, any contradiction, and what would become true of
+  terms you already have.
+- What you accept is an ordinary change. **Undo** takes it back, and nothing is
+  written to your file until you save.
+- Your note goes back to the agent, so it does not ask for the same again.
+- **Decided** keeps who proposed what, why, and what you chose.
+- **Lock against agents**, at the end of a term's form, keeps agents from
+  proposing any change to what is stated about it. You still can change it.
+
+Proposals are kept in the project's folder, in `.proposals`. They are not in an
+export or a copy of the project.
 
 ## What it can use
 
@@ -51,9 +75,13 @@ These four are also ready-made tasks (MCP prompts), which some agents list for y
 | `review_model` | The same review as the **Review** button |
 | `reason_over_model` | What follows that nobody wrote, and any contradiction |
 | `explain_conclusion` | Why one conclusion follows |
+| `propose_changes` | Proposes changes, and learns what they would break |
+| `read_proposals` | What was proposed, what you decided, and your notes |
 
 ## Safety
 
+- No tool accepts a proposal, refuses one or unlocks a term. Only you can, in
+  Semantic Studio.
 - Each agent has its own key, kept only as a fingerprint. **Remove** ends one
   agent's access at once; *Let connected agents in* ends everyone's.
 - A project that is not open to agents answers as if it did not exist.
@@ -64,4 +92,5 @@ These four are also ready-made tasks (MCP prompts), which some agents list for y
   look at what an agent proposes before you act on it.
 - *What they did* lists the last 200 requests since Semantic Studio started.
 - This controls what agents get through Semantic Studio. A program already
-  running on your computer as you can read your files without it.
+  running on your computer as you can read and change your files, and
+  use Semantic Studio as you do.

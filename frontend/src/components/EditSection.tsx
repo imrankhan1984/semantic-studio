@@ -279,6 +279,7 @@ export default function EditSection({
   const deprecated = model.annotations.some(
     (a) => a.property.iri === OWL_DEPRECATED && (a.value.value === "true" || a.value.value === "1"),
   );
+  const locked = useProjectSelector((state) => state.project?.locked?.includes(iri) ?? false);
   const usesShown = count !== null && count.value === renaming?.trim() && (count.state !== "done" || count.line !== null);
 
   // Nothing is read-only by the project's kind any more (D-127): a concept in
@@ -648,6 +649,23 @@ export default function EditSection({
             Move {name} to file…
           </button>
         )}
+        <button
+          type="button"
+          className="ghost"
+          aria-pressed={locked}
+          title={
+            locked
+              ? "Agents cannot propose changes to this term. You still can change it."
+              : "Agents will not be able to propose changes to this term. You still can change it."
+          }
+          onClick={() =>
+            void projectStore
+              .setLocked(iri, !locked)
+              .catch((e: unknown) => projectStore.say(e instanceof Error ? e.message : String(e)))
+          }
+        >
+          {locked ? "🔒 Locked against agents" : "Lock against agents"}
+        </button>
         <button type="button" className="ghost danger" onClick={() => setDeleting(true)}>
           Delete {name}…
         </button>

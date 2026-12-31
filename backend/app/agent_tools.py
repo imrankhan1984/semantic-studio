@@ -4,8 +4,9 @@ FILE: backend/app/agent_tools.py
 ================================================================================
 
 SUMMARY
-    What an AI agent can do here (agent-access 5.3, D-145): ten tools that
-    read and review, and the ready-made tasks. None changes anything.
+    What an AI agent can do here (agent-access 5.3, D-145): twelve
+    tools that read, review and propose, and the ready-made tasks. None
+    changes a model: a proposal waits for a person (D-146).
 
 BASIC IDEA
     Each tool is a thin reading of what the application already answers, in
@@ -41,8 +42,8 @@ from typing import Any, Callable, Optional
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-from . import axioms, imports as imports_mod, reasoning, review, settings, sparql_exec
-from .agent_access import OFF, Agent, agents
+from . import axioms, imports as imports_mod, proposals, reasoning, review, settings, sparql_exec
+from .agent_access import OFF, PROPOSE, Agent, agents
 from .editing import NotOpen, editing_service, project_store
 from .graph_builder import labeler, node_details, search_nodes, term_kind
 from .network_broker import ApprovalRequired, HostBlocked, Offline
@@ -64,6 +65,7 @@ class ToolError(Exception):
 
 class Tool:
     def __init__(self, fn: Callable, properties: dict, required: tuple) -> None:
+        self.reads = True
         self.fn, self.name = fn, fn.__name__
         self.properties, self.required = properties, required
 
@@ -77,7 +79,7 @@ class Tool:
             },
             # Hints for the agent's own permission prompts; what is allowed is
             # decided here, never by them.
-            "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+            "annotations": {"readOnlyHint": self.reads, "destructiveHint": False, "openWorldHint": False},
         }
 
     def check(self, given: Any) -> dict:
@@ -97,10 +99,10 @@ class Tool:
                 isinstance(value, str) if kind == "string"
                 else isinstance(value, bool) if kind == "boolean"
                 else isinstance(value, int) and not isinstance(value, bool) if kind == "integer"
-                else isinstance(value, list) and all(isinstance(v, str) for v in value)
+                else isinstance(value, list) and all(isinstance(v, dict if wanted["items"]["type"] == "object" else str) for v in value)
             )
             if not fits:
-                raise ToolError(f"{key} must be {'a list of texts' if kind == 'array' else 'a ' + kind}.")
+                raise ToolError(f"{key} must be {('a list of objects' if wanted['items']['type'] == 'object' else 'a list of texts') if kind == 'array' else 'a ' + kind}.")
             if "enum" in wanted and value not in wanted["enum"]:
                 raise ToolError(f"{key} must be one of {', '.join(wanted['enum'])}.")
             if kind == "string" and len(value) > wanted.get("maxLength", 2_000):
@@ -530,6 +532,104 @@ def explain_conclusion(project: str, subject: str, predicate: str, object: str) 
     return {"note": NOTE, "why": why}
 
 
+def _proposing(asked: str) -> str:
+    pid = _project(asked)
+    if agents.mode(pid) != PROPOSE:
+        raise ToolError(
+            "This project is open to agents for reading only. A person lets you propose changes in Semantic Studio, "
+            "Settings, Agents."
+        )
+    return pid
+
+
+_CHANGE = {
+    "type": "object",
+    "properties": {
+        "do": {"type": "string", "enum": list(proposals.ACTIONS), "description": "What to do; see the tool's description."},
+        "why": {"type": "string", "description": "One sentence for the person: why this change."},
+        **{f: {"type": "integer" if f == "count" else "string"} for f in proposals.FIELDS},
+        "rule": {"type": "string", "enum": list(proposals._RULES)},
+        "value_type": {"type": "string", "enum": list(proposals._TYPES)},
+    },
+    "required": ["do", "why"], "additionalProperties": False,
+}
+
+
+@tool(
+    "project", "title", "reason", "changes", project=PROJECT,
+    title=text("What the proposal is about, in a few words.", maxLength=120),
+    reason=text("Why, for the person who decides."),
+    changes={
+        "type": "array", "items": _CHANGE, "maxItems": proposals.CHANGES_MAX,
+        "description": "The changes in order. A later one may name what an earlier one adds.",
+    },
+)
+def propose_changes(agent: Agent, project: str, title: str, reason: str, changes: list) -> dict:
+    """Propose changes to a project. Nothing changes until the person accepts,
+    in Semantic Studio. You get back what the changes would break and fix.
+
+    Terms are given by name or address. Each change has do, why, and:
+    add_class: name, kind_of?, definition?
+    add_relationship: name, from?, to?, definition? (from and to are classes)
+    add_attribute: name, of?, value_type?, definition?
+    add_concept: name, broader?, definition?
+    set_name, set_definition, add_other_name: term, text, language?
+    make_kind_of, stop_kind_of: term, parent
+    set_ends: term, from?, to?
+    set_opposite: term, other (two relationships)
+    keep_apart: term, other (two classes that share no members)
+    add_rule: term, relationship, rule, count?, target?
+    deprecate: term, replacement?
+    remove: term
+    Search first: do not add what is already there. Keep a proposal to one
+    subject. If one change is refused, nothing is proposed and you are told
+    why."""
+    pid = _proposing(project)
+    try:
+        made = proposals.submit(pid, agent.name, title, reason, changes)
+    except proposals.ProposalError as exc:
+        raise ToolError(str(exc)) from exc
+    effect = made["effect"]
+    answer: dict = {
+        "note": NOTE, "proposal": made["id"], "status": "Waiting for the person to decide in Semantic Studio.",
+        "changes": [c["sentence"] for c in made["changes"]],
+    }
+    for key, said in (("breaks", "wouldBreak"), ("fixes", "wouldFix"), ("follows", "wouldAlsoMakeTrue")):
+        if effect[key]:
+            answer[said] = effect[key]
+    if effect["contradicts"]:
+        answer["warning"] = "These changes bring a contradiction. Tell the person, and propose a repair."
+    return answer
+
+
+propose_tool = TOOLS["propose_changes"]
+propose_tool.reads = False
+
+
+@tool("project", project=PROJECT)
+def read_proposals(project: str) -> dict:
+    """Proposals for a project and what the person decided, with their notes.
+    Read it before proposing again: a refused idea is not to be repeated."""
+    pid = _proposing(project)
+    found = proposals.listing(pid)
+
+    def told(p: dict) -> dict:
+        out = {"proposal": p["id"], "title": p["title"], "by": p["by"], "status": p["status"]}
+        if p["status"] == proposals.ACCEPTED:
+            out["accepted"] = [c["sentence"] for c in p["changes"] if c.get("accepted")]
+            out["leftOut"] = [c["sentence"] for c in p["changes"] if not c.get("accepted")]
+        else:
+            out["changes"] = [c["sentence"] for c in p["changes"]]
+        if p.get("note"):
+            out["personSaid"] = p["note"]
+        return out
+
+    return {
+        "note": NOTE, "proposals": [told(p) for p in [*found["waiting"], *found["decided"]][:30]],
+        "locked": [t["name"] for t in found["locked"]],
+    }
+
+
 # --- ready-made tasks ------------------------------------------------------------
 
 PROMPTS = {
@@ -552,6 +652,13 @@ PROMPTS = {
         "Answer this using only the ontology “{ontology}” in Semantic Studio: {question}\nFind the terms with "
         "search_terms, then query with run_query. Give the answer, the query you ran, and the terms it rests on. If "
         "the ontology does not hold the answer, say so and say what is missing; do not fill the gap from memory.",
+    ),
+    "improve_my_model": (
+        "Propose changes to one of my projects", ("project", "wish"),
+        "Improve my project “{project}” in Semantic Studio: {wish}\nRead what is there first with browse_hierarchy and "
+        "search_terms, and what I decided before with read_proposals. Then use propose_changes, one subject at a time, "
+        "each change with a reason I can judge. Read what the answer says would break; if a contradiction would come, "
+        "propose a repair. End by telling me what waits for me and what you were unsure of.",
     ),
     "check_a_name_exists": (
         "Find whether an idea is already in an ontology", ("ontology", "idea"),
@@ -597,7 +704,7 @@ def call(agent: Agent, name: str, given: Any) -> dict:
     try:
         arguments = found.check(given)
         target = str(arguments.get("ontology") or arguments.get("project") or "")
-        answer = found.fn(**arguments)
+        answer = found.fn(**arguments) if found.reads else found.fn(agent, **arguments)
         ok = True
         return answer
     except NotOpen as exc:

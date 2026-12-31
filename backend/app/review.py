@@ -43,7 +43,7 @@ import time
 from typing import Optional
 
 from . import checks, reasoning, settings
-from .editing import NotOpen, editing_service, project_store
+from .editing import NotOpen, editing_service
 from .projects import split_document_id
 from .sparql_exec import QueryError
 from .store import ParseError
@@ -66,16 +66,17 @@ def _s(n: int, one: str, many: Optional[str] = None) -> str:
     return f"{n:,} {one if n == 1 else (many or one + 's')}"
 
 
-def checks_report(ontology) -> dict:
+def checks_report(ontology, service=None) -> dict:
     """One document's design checks; a project's read all its files together
     (multi-file-projects 5.3 item 6). Raises UnknownProject."""
+    service = service or editing_service
     split = split_document_id(ontology.id)
     project = inferred = questions = whole = None
     kind = "model"
     if split is not None:
-        project = project_store.manifest(split[0])
+        project = service.projects.manifest(split[0])
         try:
-            whole = editing_service.whole_for_checks(split[0], split[1])
+            whole = service.whole_for_checks(split[0], split[1])
         except NotOpen:
             whole = None
         kind = whole["kind"] if whole is not None else ("shapes" if split[1] == "shapes" else "model")
@@ -84,22 +85,22 @@ def checks_report(ontology) -> dict:
             # (5.8), each run by the report: they are saved on the project's
             # first ontology file, as they always were on model.ttl.
             primary = whole["primary"] if whole is not None else ontology.id
-            questions = [q for q in project_store.queries(split[0]).list() if q.get("ontologyId") == primary]
-            inferred = _current_inferred(split[0])
+            questions = [q for q in service.projects.queries(split[0]).list() if q.get("ontologyId") == primary]
+            inferred = _current_inferred(split[0], service)
     return checks.run(
         ontology, project=project, doc=kind, namespace=settings.namespace(),
         inferred=inferred, questions=questions, whole=whole,
     )
 
 
-def _current_inferred(pid: str) -> Optional[list]:
+def _current_inferred(pid: str, service) -> Optional[list]:
     """The types the project's last reasoning run concluded, while that run
     is current for the model as it stands (with the imports view it ran on),
     for hints H2 and H3; None when there is no such run. Reasoning keeps its
     last result per open project (reasoning.service), never on disk."""
     for imports in (False, True):
         try:
-            outcome = editing_service.current_inferred(pid, imports)
+            outcome = service.current_inferred(pid, imports)
         except NotOpen:
             # A result outlives no project: a closed one has none to read.
             return None
@@ -212,27 +213,29 @@ def _valid(result: dict) -> dict:
     return _part("data", PASS, "Every rule holds.", [])
 
 
-def run(pid: str, imports: bool = False) -> dict:
+def run(pid: str, imports: bool = False, service=None) -> dict:
     """The review of an open project. NotOpen and AlreadyRunning go to the
-    caller, as they do for Reason and Validate."""
+    caller, as they do for Reason and Validate. `service` is another
+    EditingService when the project is a copy (proposals.py)."""
+    service = service or editing_service
     started = time.perf_counter()
-    primary = editing_service.primary(pid).ontology
+    primary = service.primary(pid).ontology
     # First: what every part below is about. A change made meanwhile makes
     # the answer stale, never wrong.
-    revision = editing_service.project_revision(pid)
-    shapes_revision = editing_service.shapes_revision(pid, editing_service.shapes_docs(pid))
-    generation = editing_service.snapshots.generation(pid)
-    result = editing_service.reason(pid, False, imports)
+    revision = service.project_revision(pid)
+    shapes_revision = service.shapes_revision(pid, service.shapes_docs(pid))
+    generation = service.snapshots.generation(pid)
+    result = service.reason(pid, False, imports)
     outcome = reasoning.service.result(pid)
     parts = [_consistent(result, outcome.all_stood_in if outcome is not None else True)]
     try:
-        report = checks_report(primary)
+        report = checks_report(primary, service)
         parts += [_answers((report.get("aids") or {}).get("questions")), _designed(report)]
         if report.get("overCap"):
             parts[1] = _part("questions", NOT_YET, "Not run: the model is too large for the checks.", [])
     except (QueryError, ParseError) as exc:
         parts += [_part("questions", NOT_YET, str(exc), []), _part("design", NOT_YET, str(exc), [])]
-    parts.append(_valid(editing_service.validate(pid)))
+    parts.append(_valid(service.validate(pid)))
     # A contradiction makes every other answer doubtful, and a broken rule or
     # an unanswered question matters more than a design habit.
     by = {p["id"]: p for p in parts}

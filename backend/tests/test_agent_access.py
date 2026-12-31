@@ -123,7 +123,7 @@ def test_the_official_client_speaks_with_it_in_both_versions(server, mode):
 
     tools, listed, refused, prompts, prompt = asyncio.run(talk())
     assert {t.name for t in tools.tools} == set(agent_tools.TOOLS)
-    assert all(t.annotations.read_only_hint for t in tools.tools)
+    assert [t.name for t in tools.tools if not t.annotations.read_only_hint] == ["propose_changes"]
     assert json.loads(listed.content[0].text)["ontologies"][0]["name"] == "Shop"
     assert refused.is_error and "There is no term" in refused.content[0].text
     assert len(prompts.prompts) == len(agent_tools.PROMPTS)
@@ -190,7 +190,7 @@ def test_what_is_closed_answers_as_what_does_not_exist():
         if name == "list_ontologies":
             assert use(secret, name)["ontologies"] == []
             continue
-        arguments = {k: (["a"] if v["type"] == "array" else pid if k in ("ontology", "project") else "ASK { ?s ?p ?o }")
+        arguments = {k: ([{"do": "remove"}] if k == "changes" else ["a"] if v["type"] == "array" else pid if k in ("ontology", "project") else "ASK { ?s ?p ?o }")
                      for k, v in tool.properties.items() if k in tool.required}
         assert "There is no ontology" in use(secret, name, **arguments), name
 

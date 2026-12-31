@@ -52,8 +52,10 @@ KEY_PREFIX = "sst_"
 AGENTS_MAX = 20
 NAME_MAX = 60
 ACTIVITY_KEPT = 200
-OFF, READ = "off", "read"
-MODES = (OFF, READ)
+OFF, READ, PROPOSE = "off", "read", "propose"
+# Propose reads too. There is no mode in which an agent changes a model: what
+# it proposes waits for a person (agent-proposals, D-146).
+MODES = (OFF, READ, PROPOSE)
 
 
 class AccessError(ValueError):
@@ -158,7 +160,7 @@ class AgentAccess:
 
     def set_mode(self, pid: str, mode: str) -> None:
         if mode not in MODES:
-            raise AccessError("Choose Off or Read.")
+            raise AccessError("Choose off, read or propose.")
         with self._lock:
             projects = {k: v for k, v in self._data()["projects"].items() if k != pid}
             if mode != OFF:

@@ -15,7 +15,7 @@ browser.** It runs on your own computer, and your files stay there.
 - **Check it** with SHACL rules, a reasoner and built-in design checks.
 - **Publish** it as a documentation website.
 - **Let your AI agent help:** connect Claude or another agent, and it can read and
-  review the projects you open to it.
+  review the projects you open to it, and propose changes for you to accept.
 
 ![The home page: New project, Open a file and Load from a URL, above four ready-made ontologies](docs/images/home.png)
 

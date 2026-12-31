@@ -130,6 +130,7 @@ import {
   saveDocument,
   stopReasoning,
   setDisplayLanguage as setApiLanguage,
+  lockTerm,
   undoChange,
   updateProject,
   validateProject,
@@ -871,6 +872,15 @@ export const projectStore = {
       project: opened.project, documents: opened.documents, folders: opened.folders ?? snapshot.folders,
       revisionShift: opened.revisionShift ?? snapshot.revisionShift,
     });
+  },
+
+  /** Lock a term against agents, or unlock it (agent-proposals 5.6): the
+   *  manifest only, so no revision and no undo step. */
+  async setLocked(iri: string, locked: boolean): Promise<void> {
+    const project = requireProject();
+    const answer = await lockTerm(project.id, iri, locked);
+    if (snapshot.project?.id === project.id) set({ project: { ...snapshot.project, locked: answer.locked } });
+    announce(locked ? "Locked: agents can no longer propose changes to it." : "Unlocked.");
   },
 
   async undo(): Promise<void> {

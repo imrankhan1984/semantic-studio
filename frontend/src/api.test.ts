@@ -240,6 +240,12 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setAgentProject: () => api.setAgentProject("prj-1", "read"),
   getAgents: () => api.getAgents(),
   reviewProject: () => api.reviewProject("prj-1", false),
+  getProposals: () => api.getProposals("prj-1"),
+  countProposals: () => api.countProposals("prj-1"),
+  checkProposal: () => api.checkProposal("prj-1", "prp-1"),
+  acceptProposal: () => api.acceptProposal("prj-1", "prp-1", [0], ""),
+  refuseProposal: () => api.refuseProposal("prj-1", "prp-1", "no"),
+  lockTerm: () => api.lockTerm("prj-1", "http://example.org/x", true),
   putSetAside: () => api.putSetAside("prj-1", "DC-04", "http://example.org/x", "why"),
   // csv-data-import: the wizard and the snapshot list.
   inspectData: () => api.inspectData("prj-1", { file: new File(["a,b"], "a.csv") }),
@@ -320,12 +326,14 @@ describe("api client header (S-6)", () => {
     // two DELETEs (multi-file-projects 8.2); a rename's dry run one POST
     // (links-between-files 5.2); projects anywhere one POST (Open project
     // folder), a PATCH (Locate…) and a DELETE (Remove from Home); a pinned
-    // dependency one POST (Take the current version, projects-anywhere 5.9).
+    // dependency one POST (Take the current version, projects-anywhere 5.9);
+    // an agent's proposal three POSTs (check, accept, refuse) and a lock one
+    // PUT (agent-proposals 8).
     const expected = [
       ...Array(11).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(42).fill("POST"),
-      ...Array(12).fill("PUT"),
+      ...Array(45).fill("POST"),
+      ...Array(13).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);
     for (const request of mutating) {
