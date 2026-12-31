@@ -78,13 +78,13 @@ from __future__ import annotations
 import json
 import re
 from contextlib import contextmanager
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import reasoning, references, settings, vocabularies
+from .. import reasoning, references, review, settings, vocabularies
 from ..dependencies import SourceMoved
 from ..editing import (
     AlreadyDefined,
@@ -227,6 +227,18 @@ class Reason(BaseModel):
     # The imports switch the views are on (5.1): a request parameter there,
     # so the run is told it too.
     imports: bool = False
+
+
+class ReviewRequest(BaseModel):
+    # As Reason's: the imports switch the views are on.
+    imports: bool = False
+
+
+class SetAside(BaseModel):
+    check: str = Field(max_length=16)
+    iri: str = Field(max_length=2000)
+    # None brings the finding back.
+    reason: Optional[str] = Field(default=None, max_length=500)
 
 
 @contextmanager
@@ -844,6 +856,21 @@ async def put_read_aloud(pid: str, request: Request) -> dict:
         return await run_in_threadpool(editing_service.agree_link, pid, tick.key, tick.agreed)
 
 
+@router.put("/{pid}/set-aside")
+def set_aside(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    """Set a design finding aside with a reason, or bring it back with none
+    (model-review 5.5). The manifest only: no revision, no undo step. The
+    project is matched before the body is read, so an id not issued is 404."""
+    with _errors():
+        project_store.folder(pid)
+    try:
+        body = SetAside.model_validate(body or {})
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Name the check, the term and why, in at most 500 characters.") from exc
+    with _errors():
+        return editing_service.set_aside(pid, body.check, body.iri, body.reason)
+
+
 @router.post("/{pid}/documents/{doc}/undo")
 def undo(pid: str, doc: str) -> dict:
     with _errors():
@@ -906,6 +933,15 @@ def validate(pid: str) -> dict:
     every shape, on demand only (5.6, D-094). Reads; changes nothing."""
     with _errors():
         return editing_service.validate(pid)
+
+
+@router.post("/{pid}/review")
+def review_project(pid: str, body: Optional[ReviewRequest] = None) -> dict:
+    """Review my model (model-review 5.1): the reasoner, the questions, the
+    design checks and the shapes in one answer. On demand only; blocks as
+    Reason does, and is 409 while a run goes. Reads; changes nothing."""
+    with _errors():
+        return review.run(pid, (body or ReviewRequest()).imports)
 
 
 @router.post("/{pid}/reasoning")

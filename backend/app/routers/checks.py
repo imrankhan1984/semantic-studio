@@ -45,9 +45,8 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 
-from .. import checks, settings
-from ..editing import NotOpen, editing_service, project_store
-from ..projects import DOC_ID, PROJECT_ID, UnknownProject, split_document_id
+from .. import checks, review
+from ..projects import DOC_ID, PROJECT_ID, UnknownProject
 from ..store import store
 
 router = APIRouter(tags=["checks"])
@@ -70,54 +69,7 @@ def run_checks(oid: str, doc: Optional[str] = None) -> dict:
     ontology = store.get(oid)
     if ontology is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
-    split = split_document_id(ontology.id)
-    project = None
-    inferred = None
-    questions = None
-    kind = "model"
-    whole = None
-    if split is not None:
-        try:
-            project = project_store.manifest(split[0])
-        except UnknownProject as exc:
-            raise HTTPException(status_code=404, detail=NOT_FOUND) from exc
-        try:
-            # The report reads the whole project (multi-file-projects 5.3
-            # item 6): every ontology and vocabulary file, or every shapes
-            # file, whichever file was asked for; the same answer for any.
-            whole = editing_service.whole_for_checks(split[0], split[1])
-        except NotOpen:
-            whole = None
-        kind = whole["kind"] if whole is not None else ("shapes" if split[1] == "shapes" else "model")
-        if kind == "model":
-            # The project's saved queries are its competency questions
-            # (5.8), each run by the report: they are saved on the project's
-            # first ontology file, as they always were on model.ttl.
-            primary = whole["primary"] if whole is not None else ontology.id
-            questions = [q for q in project_store.queries(split[0]).list() if q.get("ontologyId") == primary]
-            inferred = _current_inferred(split[0])
-    return checks.run(
-        ontology,
-        project=project,
-        doc=kind,
-        namespace=settings.namespace(),
-        inferred=inferred,
-        questions=questions,
-        whole=whole,
-    )
-
-
-def _current_inferred(pid: str) -> Optional[list]:
-    """The types the project's last reasoning run concluded, while that run
-    is current for the model as it stands (with the imports view it ran on),
-    for hints H2 and H3; None when there is no such run. Reasoning keeps its
-    last result per open project (reasoning.service), never on disk."""
-    for imports in (False, True):
-        try:
-            outcome = editing_service.current_inferred(pid, imports)
-        except NotOpen:
-            # A result outlives no project: a closed one has none to read.
-            return None
-        if outcome is not None:
-            return [(str(s), str(o)) for s, _, o in outcome.inferred_members()]
-    return None
+    try:
+        return review.checks_report(ontology)
+    except UnknownProject as exc:
+        raise HTTPException(status_code=404, detail=NOT_FOUND) from exc

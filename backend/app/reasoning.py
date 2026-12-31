@@ -78,13 +78,13 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Optional, Sequence
 
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, XSD
 from rdflib.util import from_n3
 
-from . import axioms, reasoning_worker
+from . import axioms, contradictions, reasoning_worker
 from .graph_builder import pick_label_in
 from .sentences import a, verb
 
@@ -101,6 +101,9 @@ PROBE = reasoning_worker.PROBE
 _SPAWN = multiprocessing.get_context("spawn")
 # How often a waiting run looks for a Stop.
 _POLL_SECONDS = 0.05
+# The stand-ins' run (D-144) is given this long, inside the run's own limit:
+# the conclusions are already in and a person is waiting for them.
+STAND_IN_SECONDS = 10.0
 
 BUILT_IN = (str(RDF), str(RDFS), str(OWL), str(XSD))
 GROUPS = ("kinds", "same", "memberships", "links")
@@ -157,6 +160,9 @@ class RawResult:
     probe_errors: list = field(default_factory=list)
     message: Optional[str] = None   # a failure's first line, or the timed-out sentence
     duration_ms: float = 0.0
+    # The *must have* rules' stand-ins were all tried (D-144); False when
+    # their run was cut short, so a review can say what was not checked.
+    stood_in: bool = True
     probe_ms: float = 0.0           # the probe run's share, measured in the worker
 
 
@@ -179,6 +185,7 @@ def reason(
     data_nt: str,
     probes: list[str],
     *,
+    witnesses: Sequence[tuple] = (),
     handle: Optional[RunHandle] = None,
     limit: Optional[float] = None,
 ) -> RawResult:
@@ -192,7 +199,7 @@ def reason(
         return RawResult("stopped", duration_ms=elapsed())
     receiver, sender = _SPAWN.Pipe(duplex=False)
     process = _SPAWN.Process(
-        target=reasoning_worker.main, args=(sender, model_nt, data_nt, probes), daemon=True,
+        target=reasoning_worker.main, args=(sender, model_nt, data_nt, probes, list(witnesses)), daemon=True,
     )
     try:
         process.start()
@@ -223,19 +230,39 @@ def reason(
                 return _ended(handle, process, elapsed())
         if "failed" in answer:
             return RawResult("failed", message=answer["failed"], duration_ms=elapsed())
+        errors = list(answer["probeErrors"])
+        stood_in = True
+        if witnesses:
+            more = _stand_ins(handle, process, receiver, min(deadline, time.perf_counter() + STAND_IN_SECONDS))
+            stood_in = more is not None
+            errors += [e for e in more or [] if e not in errors]
         added = Graph()
         # Blank nodes keep the labels the worker was sent (and gave back), so
         # they are the server's own: see reasoning_worker.run.
         added.parse(data=answer["added"], format="nt", bnode_context=_SameLabels())
         return RawResult(
-            "done", added=list(added), errors=answer["errors"], probe_errors=answer["probeErrors"],
-            duration_ms=elapsed(), probe_ms=answer["probeMs"],
+            "done", added=list(added), errors=answer["errors"], probe_errors=errors,
+            duration_ms=elapsed(), probe_ms=answer["probeMs"], stood_in=stood_in,
         )
     finally:
         if process.is_alive():
             process.kill()
         process.join(timeout=5)
         receiver.close()
+
+
+def _stand_ins(handle: RunHandle, process, receiver, deadline: float) -> Optional[list]:
+    """The second answer, or None when Stop or the limit came first: the
+    run's conclusions are already in, and stay."""
+    while not handle.stop_requested.is_set() and time.perf_counter() < deadline:
+        if receiver.poll(_POLL_SECONDS):
+            try:
+                return receiver.recv()["standIns"]
+            except (EOFError, OSError):
+                return None
+        if not process.is_alive() and not receiver.poll(0):
+            return None
+    return None
 
 
 def _ended(handle: RunHandle, process, ms: float) -> RawResult:
@@ -383,6 +410,9 @@ class Outcome:
         self.never = never or set()
         # owl-rl-warnings 5.6: [{source, name, items}], only for a finished run.
         self.unused = unused or []
+        # Whether every *must have* rule got its stand-in (D-144): beyond
+        # contradictions.WITNESS_MAX some were not tried, and a review says so.
+        self.all_stood_in = True
         self._unused_known = status == "done" or unused is not None
         self.shown = {f["t"] for listed in self.facts.values() for f in listed}
 
@@ -900,7 +930,8 @@ _DIFFERENT = re.compile(
     r"^'sameAs' and 'differentFrom' cannot be used on the same subject-object pair: \((\S+), (\S+)\)$"
 )
 _IRI = re.compile(r"(?:https?|urn|file|tag):[^\s,()'\"]+")
-_PROBE_IN = re.compile(re.escape(PROBE) + r"(\d+)")
+# A probe, or one of its stand-ins (urn:...:probe:4/12).
+_PROBE_IN = re.compile(re.escape(PROBE) + r"(\d+)(?:/(\d+))?")
 
 
 def analyse(
@@ -913,6 +944,8 @@ def analyse(
     imported: Optional[set] = None,
     statements: int = 0,
     unused: Optional[list] = None,
+    witnesses: Iterable[tuple] = (),
+    graph: Optional[Graph] = None,
 ) -> Outcome:
     """Filter, group, explain nothing yet (Why? is asked per fact), and turn
     OWL-RL's messages into problems."""
@@ -985,7 +1018,7 @@ def analyse(
         problems.append(problem)
     never: set = set()
     for message in raw.probe_errors:
-        found = [int(m) for m in _PROBE_IN.findall(message)]
+        found = [int(n) for n, _ in _PROBE_IN.findall(message)]
         if not found:
             # A probe that met a contradiction through another thing (5.5),
             # once: one already in the model's own run is not new.
@@ -1003,7 +1036,15 @@ def analyse(
             if cls in never:
                 continue
             never.add(cls)
-            problems.append(_never_members(cls, message, stated, names, probes))
+            problems.append(_never_members(cls, message, stated, names, probes, list(witnesses)))
+    if graph is not None:
+        # What OWL-RL does not compare (contradictions.py, D-144).
+        for problem in contradictions.count_conflicts(graph, probes, names):
+            if URIRef(problem["subject"]) not in never:
+                never.add(URIRef(problem["subject"]))
+                problems.append(problem)
+        problems += _needs_impossible(graph, probes, never, names)
+        problems += contradictions.wrong_values(graph, names, imported)
     # A class can never have members before a thing's contradiction: it is
     # what the learner fixes first.
     problems.sort(key=lambda pr: (pr["kind"] != "neverMembers", pr["sentence"].casefold()))
@@ -1116,7 +1157,36 @@ def _reasoner_words(message: str, names: Callable, replace: Optional[Callable] =
     }
 
 
-def _never_members(cls, message: str, stated: Index, names: Callable, probes: list[str]) -> dict:
+def _needs_impossible(graph: Graph, probes: list[str], never: set, names: Callable) -> list[dict]:
+    """The classes that must have one of a class that can never have members,
+    found again until none is new; `never` grows with them."""
+    if not never:
+        return []
+    needs = contradictions.required(graph, [p for p in probes if URIRef(p) not in never])
+    out = []
+    while True:
+        new = [
+            (cls, prop, filler) for cls, asked in needs.items() if cls not in never
+            for prop, filler in [next(((p, f) for p, f in asked if f in never), (None, None))] if filler is not None
+        ]
+        if not new:
+            return out
+        for cls, prop, filler in new:
+            never.add(cls)
+            out.append({
+                "kind": "neverMembers",
+                "sentence": (
+                    f"{names(cls)} can never have members: it needs at least one {names(filler)} for "
+                    f"“{names(prop)}”, and {names(filler)} can never have members."
+                ),
+                "subject": str(cls),
+                "causes": [],
+            })
+
+
+def _never_members(
+    cls, message: str, stated: Index, names: Callable, probes: list[str], witnesses: Sequence[tuple] = (),
+) -> dict:
     """*Robot can never have members: it is a kind of Person and a kind of
     Organization, and no Person is an Organization.*"""
     def probe_name(text: str) -> Optional[str]:
@@ -1125,6 +1195,8 @@ def _never_members(cls, message: str, stated: Index, names: Callable, probes: li
             return None
         index = int(m.group(1))
         owner = probes[index] if index < len(probes) else None
+        if m.group(2) is not None:
+            return f"something every {names(URIRef(owner))} must have" if owner else "something it must have"
         return f"a test member of {names(URIRef(owner))}" if owner else "a test member"
 
     words = _reasoner_words(message, names, probe_name)["sentence"]
@@ -1144,6 +1216,20 @@ def _never_members(cls, message: str, stated: Index, names: Callable, probes: li
                 "causes": causes,
                 "reasoner": words,
             }
+        # Met another way than by the class's own parents: through a stand-in
+        # for something it must have, or a relationship that types it.
+        through = _PROBE_IN.fullmatch(m.group(3))
+        if through is not None and rule in stated and str(c1) != str(OWL.Nothing):
+            causes = [_cause(rule, stated, names)]
+            if through.group(2) is not None and int(through.group(2)) < len(witnesses):
+                _, prop, filler = witnesses[int(through.group(2))]
+                asked = (URIRef(prop), URIRef(filler) if filler is not None else None)
+                sentence = contradictions.clash(names, cls, asked, c1, c2)
+            elif c1 != c2 and cls not in (c1, c2):
+                sentence = f"{base}: it would be both {a(names(c1))} and {a(names(c2))}, and no {names(c1)} is {a(names(c2))}."
+            else:
+                sentence = f"{base}."
+            return {"kind": "neverMembers", "sentence": sentence, "subject": str(cls), "causes": causes, "reasoner": words}
     return {"kind": "neverMembers", "sentence": f"{base}.", "subject": str(cls), "causes": [], "reasoner": words}
 
 

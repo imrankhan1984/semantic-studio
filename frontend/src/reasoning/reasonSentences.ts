@@ -40,7 +40,7 @@ import type { ReasoningGroupKind, ReasoningResult, ReasoningUnused, UnusedSource
 export const INTRO =
   "Reasoning (OWL 2 RL) draws conclusions about the classes and things you have. It does not invent new things, and it changes nothing in your file.";
 export const EMPTY = "Press Reason to see what follows from your model.";
-export const NOTHING = "Nothing new follows, and nothing contradicts.";
+export const NOTHING = "Nothing new follows, and no contradiction was found.";
 export const STALE = "The model changed after this run.";
 export const TAXONOMY = "Reasoning is for ontology projects.";
 export const DATA_SLOWER = "slower: about a second per 1,000 rows";

@@ -4071,6 +4071,36 @@ button.legend-row:hover {
   font-weight: 600;
 }
 
+/* Review my model (model-review 5.1): the verdict, what to fix first, then
+   the four questions, as the checks' groups are. */
+.review-overall {
+  margin: 8px 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.review-overall:empty {
+  margin: 0;
+}
+
+.review-first {
+  margin: 8px 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.review-first h4 {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.checks-aside {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+}
+
 /* A project's View: the switch above the Turtle editor or the report. The
    pane is the overlay .source-view is elsewhere; the editor inside it is a
    flex child, never a second overlay over the switch (browser pass). */

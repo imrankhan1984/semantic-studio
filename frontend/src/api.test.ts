@@ -233,6 +233,8 @@ const CALLS: Record<string, () => Promise<unknown>> = {
     api.putLayout("prj-1", "model", { version: 1, generation: 0, positions: {}, shown: null, viewport: null }),
   // design-checks 5.8: a read-aloud tick, the manifest only.
   putReadAloud: () => api.putReadAloud("prj-1", "a|subClassOf|b", true),
+  reviewProject: () => api.reviewProject("prj-1", false),
+  putSetAside: () => api.putSetAside("prj-1", "DC-04", "http://example.org/x", "why"),
   // csv-data-import: the wizard and the snapshot list.
   inspectData: () => api.inspectData("prj-1", { file: new File(["a,b"], "a.csv") }),
   previewData: () => api.previewData("prj-1", { snapshot: "people-abcdef" }, {}, { classIri: "http://example.org/A" }),

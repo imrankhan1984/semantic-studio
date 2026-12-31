@@ -82,6 +82,8 @@ interface Props {
   onError: (message: string) => void;
   onSaveCopy: () => void;
   onTurtle?: () => void;
+  /** Review my model (model-review 5.1). */
+  onReview?: () => void;
   canvas?: { on: boolean; onToggle: () => void } | null;
 }
 
@@ -108,6 +110,7 @@ export default function ProjectHeader({
   onError,
   onSaveCopy,
   onTurtle,
+  onReview,
   canvas = null,
 }: Props) {
   const state = useProjectStore();
@@ -305,6 +308,15 @@ export default function ProjectHeader({
       >
         Save
       </button>
+      {onReview && (
+        <button
+          className="ghost"
+          onClick={onReview}
+          title="Is it consistent, does it answer its questions, is it well designed, is its data valid?"
+        >
+          Review
+        </button>
+      )}
 
       <span className="spacer" />
       {onTurtle && (

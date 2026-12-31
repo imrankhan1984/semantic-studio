@@ -56,7 +56,7 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2664 tests (+2 marked `network`, deselected)
+cd backend  && python -m pytest tests    # 2689 tests (+2 marked `network`, deselected)
 cd frontend && npm run test              # 2405 tests, vitest
 ```
 
@@ -266,7 +266,12 @@ backend/app/
                      standard-vocabulary list, ss:own and ss:term, the runner,
                      the sentences, the measures and the level; the hints,
                      the review aids (read aloud, definitions, questions)
-  checks/            The 31 pinned SELECT files, the 12 hints' (H1 to H12)
+  review.py          Review my model (D-144): the reasoner, the questions, the
+                     design checks and the shapes run in turn, four verdicts
+                     and what to fix first; checks_report, the Checks route's
+  contradictions.py  What OWL-RL alone misses (D-144): a stand-in per *must
+                     have* rule, counts that cannot both hold, wrong values
+  checks/            The 39 pinned SELECT files, the 13 hints' (H1 to H13)
                      and manifest.json
   standard_terms.py  The standard-term catalogue's one reader (D-126): a
                      home-made copy of a standard axiom matched by name and
@@ -603,6 +608,12 @@ leaves one behind.
 - A read-aloud tick writes the manifest only, through `projects.edit_manifest`: no revision, no dirty flag, no undo step (AC-14); the route matches the project before it reads its 16 KB body. [Design checks, Stage B]
 - A saved query run as a competency question never holds SERVICE (`sparql_exec.asks_a_service`): the report runs on this computer. [Design checks, Stage B]
 - A check's *open* scrolls the nearest scrolling ancestor, never `scrollIntoView`, which took the whole app off its header. [Design checks, Stage B]
+
+**Review my model**
+- No sentence says a model *is* consistent: the best verdict is *No contradiction found.*, with its note beside it, and nothing to look at is *Not yet*, never a pass. [Review my model]
+- Stand-ins join the probe run only, in a pass of their own after the answer is sent, capped at `WITNESS_MAX` and `STAND_IN_SECONDS`: cut short, it costs only itself. [Review my model]
+- A new contradiction rule is run over every bundled vocabulary for false alarms (`test_review.py`), and its expected answers are a full reasoner's. [Review my model]
+- A finding is set aside in the manifest, by check and term, with a reason: no revision, no undo step. [Review my model]
 
 **Standard terms**
 - A home-made copy of a standard axiom is refused by every door, with no way past; `standard_terms.py` is the only reader of the catalogue (D-126). [standard terms]

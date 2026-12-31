@@ -1257,7 +1257,7 @@ SHAPERS: dict[str, Callable] = {
     "DC-19": _dc19_20, "DC-20": _dc19_20, "DC-21": _dc21, "DC-22": _default, "DC-24": _dc24,
     "DC-25": _variant("what"), "DC-26": _dc26, "DC-27": _dc27, "DC-28": _dc28, "DC-29": _dc29,
     "H1": _h1, "H2": _h2, "H4": _default, "H5": _h5, "H6": _h6, "H7": _h7, "H8": _h8, "H9": _h9,
-    "H12": _default,
+    "H12": _default, "DC-33": _variant("how"),
 }
 # The checks whose findings are not one per row: their total is the
 # findings', counted from the rows read (at most MAX_ROWS of them).
@@ -1715,6 +1715,11 @@ def run(
         answers = _answers_for(graph, revision, rule)
         groups: list[dict] = []
         skipped: list[str] = []
+        kept_aside: dict = {}
+        for item in (project or {}).get("setAside") or []:
+            # A manifest the app did not write may hold anything here.
+            if isinstance(item, dict) and all(isinstance(item.get(k), str) for k in ("check", "iri", "reason")):
+                kept_aside.setdefault(item["check"], {})[item["iri"]] = item["reason"]
         for entry in manifest():
             cid = entry["id"]
             if doc == "shapes" and cid not in SHAPES_CHECKS:
@@ -1766,6 +1771,18 @@ def run(
             # pattern project, DC-27's example addresses); a hint stays one.
             if findings:
                 group["level"] = _worst({f.get("level", entry["level"]) for f in findings})
+            # Set aside with a reason (model-review 5.5): kept out of the
+            # count and listed apart, so an accepted exception stops coming
+            # back and is still seen.
+            reasons = kept_aside.get(cid)
+            if reasons and findings:
+                aside = [{**f, "reason": reasons[f["iri"]]} for f in findings if f.get("iri") in reasons]
+                if aside:
+                    findings = [f for f in findings if f.get("iri") not in reasons]
+                    total -= len(aside)
+                    group["aside"] = aside
+                    if findings:
+                        group["level"] = _worst({f.get("level", entry["level"]) for f in findings})
             group["total"] = total
             group["findings"] = findings[:SHOWN]
             groups.append(group)
