@@ -107,7 +107,9 @@ changes.
 - The repository `CLAUDE.md`: if the build leaves a rule someone must not undo,
   add one line under *Load-bearing rules* and the reason, as a new entry at the
   foot of `docs/known-state.md`. The narrative goes there, not in `CLAUDE.md`.
-- `README.md`: only if user-visible behavior or configuration changed.
+- `docs/user-guide.md` or `docs/settings-and-data.md`: only if user-visible
+  behavior or configuration changed. `README.md` stays short: how to install,
+  start and find the rest.
 
 **The build stops only once CI is green on the pull request.** Push the branch,
 open the pull request (or hand over the link where the pull request is someone

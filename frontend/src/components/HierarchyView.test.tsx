@@ -812,6 +812,9 @@ describe("HierarchyView, Stage 2 follow-ups (visual-modeling 5.8)", () => {
     }
     render(<Page />);
     await waitFor(() => expect(itemByLabel("Alpha")).toBeTruthy());
+    // The first counts reach the parent just after the rows appear: let that
+    // render land before counting.
+    await act(async () => {});
     const before = canvasRenders;
     for (let i = 0; i < 10; i++) {
       await act(async () => fireEvent.click(screen.getByRole("button", { name: named("Concepts") })));

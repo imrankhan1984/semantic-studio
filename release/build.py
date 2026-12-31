@@ -14,10 +14,15 @@ SUMMARY
 BASIC IDEA
     The embeddable zip arrives already checked against the SHA-256 written in
     the workflow; this script unpacks it into `python\\` and rewrites its
-    `python3XX._pth` to list exactly four places: the standard library zip,
+    `python3XX._pth` to list exactly four places: `python\\stdlib`,
     `python\\` itself, `python\\lib` and the folder that holds `app`. With a
     `._pth` and no `import site` line the bundled Python reads no
     PYTHONPATH, no user site folder and nothing else on the machine.
+
+    No zip inside the zip: python.org ships the standard library as
+    `python3XX.zip`, which this script unpacks into `python\\stdlib` and
+    removes, and `refuse_nested_zips` stops the build if any other archive
+    came in with a package.
 
     The packages are installed by the Python running this script, which the
     workflow pins to the embeddable's exact version, with `pip install
@@ -68,20 +73,32 @@ def name_for(version: str) -> str:
     return f"SemanticStudio-{version}-windows-x64"
 
 
-def pth_lines(stdlib_zip: str) -> list[str]:
+def pth_lines() -> list[str]:
     """The `._pth`: relative to python\\, so `..` is the folder holding app.
     No `import site`: the user site folder and .pth files stay unread."""
-    return [stdlib_zip, ".", "lib", ".."]
+    return ["stdlib", ".", "lib", ".."]
 
 
 def unpack_python(embed: Path, target: Path) -> None:
     with zipfile.ZipFile(embed) as archive:
         archive.extractall(target)
     pths = sorted(target.glob("python3*._pth"))
-    zips = sorted(p.name for p in target.glob("python3*.zip"))
+    zips = sorted(target.glob("python3*.zip"))
     if len(pths) != 1 or len(zips) != 1:
         raise SystemExit(f"not an embeddable distribution: {pths} {zips}")
-    pths[0].write_text("\n".join(pth_lines(zips[0])) + "\n", encoding="ascii")
+    with zipfile.ZipFile(zips[0]) as stdlib:
+        stdlib.extractall(target / "stdlib")
+    zips[0].unlink()
+    pths[0].write_text("\n".join(pth_lines()) + "\n", encoding="ascii")
+
+
+def refuse_nested_zips(top: Path) -> None:
+    """The release is one zip of plain files. Asked by content, so a zip
+    under another name (.whl, .egg, .jar) is refused too."""
+    nested = [p.relative_to(top).as_posix() for p in sorted(top.rglob("*"))
+              if p.is_file() and (p.suffix.lower() == ".zip" or zipfile.is_zipfile(p))]
+    if nested:
+        raise SystemExit(f"a zip inside the release: {', '.join(nested)}")
 
 
 def install_packages(lib: Path) -> str:
@@ -94,6 +111,9 @@ def install_packages(lib: Path) -> str:
         [sys.executable, "-m", "pip", "freeze", "--disable-pip-version-check", "--path", str(lib)],
         check=True, capture_output=True, text=True,
     ).stdout
+    # pip's command launchers (uvicorn.exe...): each names the build machine's
+    # Python, so none works here, and each holds a zip of its own.
+    shutil.rmtree(lib / "bin", ignore_errors=True)
     return frozen
 
 
@@ -170,6 +190,7 @@ def build(out: Path, version: str, commit: str, embed: Path | None) -> Path:
                                           invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH):
                 raise SystemExit(f"compiling {folder} failed")
 
+    refuse_nested_zips(top)
     archive = out / f"{top_name}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for path in sorted(top.rglob("*")):
