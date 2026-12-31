@@ -84,7 +84,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import proposals, reasoning, references, requirements, review, settings, vocabularies
+from .. import proposals, reasoning, references, requirements, review, settings, versions, vocabularies
 from ..dependencies import SourceMoved
 from ..editing import (
     AlreadyDefined,
@@ -910,6 +910,69 @@ def keep_requirement_answer(pid: str, question: str) -> dict:
     """Today's answer becomes the one expected."""
     with _requirement_errors():
         return requirements.keep_answer(editing_service, pid, question)
+
+
+# --- restore points and releases (versions 5, D-148) ------------------------------
+
+
+class NewVersion(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=500)
+    version: Optional[str] = Field(default=None, max_length=40)
+    notes: str = Field(default="", max_length=versions.NOTES_MAX)
+
+
+@contextmanager
+def _version_errors():
+    try:
+        with _errors():
+            yield
+    except versions.UnknownVersion as exc:
+        raise HTTPException(status_code=404, detail="There is no such version.") from exc
+    except versions.VersionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/{pid}/versions")
+def get_versions(pid: str) -> dict:
+    with _version_errors():
+        return versions.listing(pid)
+
+
+@router.post("/{pid}/versions")
+def new_version(pid: str, body: Optional[NewVersion] = None) -> dict:
+    """A restore point with a name, or a release with a version (5.3)."""
+    body = body or NewVersion()
+    with _version_errors():
+        if body.version is not None:
+            return versions.release(pid, body.version, body.notes)
+        return versions.keep(pid, body.name)
+
+
+@router.get("/{pid}/versions/{old}/compare")
+def compare_versions(pid: str, old: str, to: str = Query(default=versions.NOW, max_length=40)) -> dict:
+    with _version_errors():
+        return versions.compared(pid, old, to)
+
+
+@router.post("/{pid}/versions/{version}/restore")
+def restore_version(pid: str, version: str) -> dict:
+    with _version_errors():
+        return versions.restore(pid, version)
+
+
+@router.delete("/{pid}/versions/{version}")
+def remove_version(pid: str, version: str) -> dict:
+    with _version_errors():
+        versions.remove(pid, version)
+        return {"removed": version}
+
+
+@router.get("/{pid}/versions/{version}/download")
+def download_version(pid: str, version: str, format: str = Query(default="turtle", max_length=20)) -> Response:
+    """A version, or the model as it stands (`now`), whole, in one file."""
+    with _version_errors():
+        data, name, media = versions.download(pid, version, format)
+    return Response(content=data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # --- agents' proposals (agent-proposals 5.3, D-146) -----------------------------

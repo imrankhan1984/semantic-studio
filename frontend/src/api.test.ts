@@ -240,6 +240,15 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setAgentProject: () => api.setAgentProject("prj-1", "read"),
   getAgents: () => api.getAgents(),
   reviewProject: () => api.reviewProject("prj-1", false),
+  getVersions: () => api.getVersions("prj-1"),
+  keepVersion: () => api.keepVersion("prj-1", "a"),
+  releaseVersion: () => api.releaseVersion("prj-1", "1.0.0", ""),
+  compareVersion: () => api.compareVersion("prj-1", "ver-1"),
+  restoreVersion: () => api.restoreVersion("prj-1", "ver-1"),
+  removeVersion: () => api.removeVersion("prj-1", "ver-1"),
+  downloadVersion: () => api.downloadVersion("prj-1", "now", "xml"),
+  downloadOntologyAs: () => api.downloadOntologyAs("ont-1", "xml"),
+  getDiagram: () => api.getDiagram("ont-1"),
   getRequirements: () => api.getRequirements("prj-1"),
   putRequirements: () =>
     api.putRequirements("prj-1", { purpose: "", scope: "", outOfScope: "", audience: "", questions: [], version: 0 }),
@@ -334,11 +343,12 @@ describe("api client header (S-6)", () => {
     // dependency one POST (Take the current version, projects-anywhere 5.9);
     // an agent's proposal three POSTs (check, accept, refuse) and a lock one
     // PUT (agent-proposals 8); the requirements a PUT and two POSTs (ask,
-    // keep an answer).
+    // keep an answer); versions three POSTs (keep, release, restore) and a
+    // DELETE.
     const expected = [
-      ...Array(11).fill("DELETE"),
+      ...Array(12).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(47).fill("POST"),
+      ...Array(50).fill("POST"),
       ...Array(14).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);

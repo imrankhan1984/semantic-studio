@@ -87,6 +87,7 @@ import threading
 import time
 import uuid
 from collections import deque
+from pathlib import Path
 from typing import Annotated, Literal, Optional
 from urllib.parse import urlparse
 
@@ -100,7 +101,7 @@ from rdflib.namespace import RDFS, SKOS
 from starlette.concurrency import run_in_threadpool
 
 # Delegate the real work to the domain modules.
-from .. import parse_errors, provenance, settings
+from .. import diagrams, parse_errors, provenance, settings
 from ..docs_export import DocsExportError, build_zip
 from ..embedded_queries import MAX_TEXT_CHARS as MAX_QUERY_CHARS
 from ..embedded_queries import list_embedded_queries
@@ -127,6 +128,7 @@ from ..loads import LoadAlreadyRunning, LoadCancelled, running_loads
 from ..projects import split_document_id
 from ..query_schema import describe_query_node
 from ..sparql_exec import QueryBusy, QueryError, QueryTimeout, execute_query
+from ..versions import FORMATS
 from ..store import (
     BOUNDED_SOURCE_FROM,
     ParseError,
@@ -1026,6 +1028,29 @@ def _docs_filename(name: str) -> str:
     base = _NAME_EXTENSIONS.sub("", name).strip()
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", base).strip("-. ")
     return f"{slug or 'ontology'}-docs.zip"
+
+
+@router.get("/{oid}/diagram")
+def get_diagram(oid: str) -> dict:
+    """The model as a Mermaid class diagram (versions 5.5)."""
+    ontology = _get_or_404(oid)
+    graph = imports_mod.view_graph(ontology, False, settings.parse_timeout())
+    with ontology.reading():
+        return diagrams.mermaid(graph, ontology.label_langs(None))
+
+
+@router.get("/{oid}/download")
+def download_as(oid: str, format: str = Query(max_length=20)) -> Response:
+    """The ontology in another standard format (versions 5.4)."""
+    if format not in FORMATS:
+        raise HTTPException(status_code=422, detail=f"The format is one of {', '.join(FORMATS)}.")
+    ontology = _get_or_404(oid)
+    writer, ending, media = FORMATS[format]
+    graph = ontology.ensure_loaded()
+    with ontology.reading():
+        data = graph.serialize(format=writer, encoding="utf-8")
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(ontology.name).stem).strip("-.") or "ontology"
+    return Response(content=data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{stem}.{ending}"'})
 
 
 @router.get("/{oid}/documentation")

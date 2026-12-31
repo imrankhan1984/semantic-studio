@@ -56,7 +56,7 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2768 tests (+2 marked `network`, deselected)
+cd backend  && python -m pytest tests    # 2792 tests (+2 marked `network`, deselected)
 cd frontend && npm run test              # 2420 tests, vitest
 ```
 
@@ -269,10 +269,15 @@ backend/app/
   agent_access.py    Which AI agents may use the app and what of it (D-145): each
                      agent's key kept as its SHA-256, the projects and the
                      library opened to agents, what they did lately
-  agent_tools.py     The agents' thirteen tools, eleven reading and two for proposals, and the eight ready-made
+  agent_tools.py     The agents' fourteen tools, twelve reading and two for proposals, and the eight ready-made
                      tasks; every answer with file text marks it as data
   requirements.py    What a model is for and must answer (D-147): requirements.json,
                      each question judged against a right answer, terms unused
+  compare.py         Two versions in sentences, what may break, the next number,
+                     change notes and KGCL (D-148)
+  versions.py        Restore points and releases in .versions/, going back, the
+                     standard formats
+  diagrams.py        A model as a Mermaid class diagram
   proposals.py       What agents want to change (D-146): tried on a copy, its
                      effect told, kept in .proposals/, accepted by a person only
   agent_bridge.py    For agents that only start programs: stdin to /mcp on
@@ -345,6 +350,7 @@ frontend/src/
                      (tree.ts), and the tab strip's rows and the remembered
                      tabs (tabs.ts, D-132)
   requirementWords.ts  The Requirements page's words (D-147)
+  versionWords.ts    The Versions page's words (D-148)
   proposalWords.ts   The Proposals page's words (D-146); useWaitingProposals.ts
                      asks for the count every five seconds
   agentWords.ts      Settings → Agents' words, the privacy sentence first (D-145)
@@ -634,6 +640,9 @@ leaves one behind.
 - A question's kept answer is written by `requirements.keep_answer` alone; the page's save carries it over and never sends one (D-147). [Requirements]
 - The Requirements page saves one save after another, each naming the version the last one gave, and saves when it goes: a field taken away gives no blur. [Requirements]
 - With questions on the Requirements page the review judges those, else the saved queries as before. [Requirements]
+- Two versions are compared term by term, rules as the sentences they say: a blank node's name changes with every parse (D-148). [Versions]
+- A release never answers the comments question: a file that holds comments is refused, and SetVersion undone. [Versions]
+- A kept version's files are hashed and checked before use, and written under `.making-` until whole. [Versions]
 - Accepting tries the kept changes on a copy, then on the project, and undoes what it made if one fails: all or none. [Proposals]
 - The protocol is written in `routers/agents.py`; its judge is the official client in `test_agent_access.py`, a development dependency only, in both versions. [Agent door]
 - A tool's answer that carries text from a file carries `NOTE`, and is capped with what was left out said. [Agent door]

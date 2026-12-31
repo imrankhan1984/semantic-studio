@@ -987,6 +987,86 @@ export function keepAnswer(pid: string, question: string): Promise<Requirements>
   }).then((r) => handle<Requirements>(r));
 }
 
+/** A restore point or a release (versions 5, D-148). */
+export interface KeptVersion {
+  id: string;
+  kind: "point" | "release";
+  name: string;
+  version?: string;
+  notes?: string;
+  at: string;
+}
+
+export interface VersionList {
+  versions: KeptVersion[];
+  lastRelease: string | null;
+  revision: number;
+}
+
+export interface Comparison {
+  added: { iri: string; name: string; kind: string }[];
+  removed: { iri: string; name: string; kind: string; deprecated: boolean }[];
+  renamed: { from: string; to: string; name: string; was: string; sure: boolean }[];
+  changed: { iri: string; name: string; kind: string; says: string[] }[];
+  breaking: string[];
+  counts: { added: number; removed: number; renamed: number; changed: number; breaking: number };
+  same: boolean;
+  kgcl: string;
+  notes: string;
+  nextVersion: string | null;
+}
+
+const versionsOf = (pid: string, id?: string) =>
+  `/api/projects/${encodeURIComponent(pid)}/versions${id ? `/${encodeURIComponent(id)}` : ""}`;
+
+export function getVersions(pid: string): Promise<VersionList> {
+  return send(versionsOf(pid)).then((r) => handle<VersionList>(r));
+}
+
+function postVersion(pid: string, body: object): Promise<KeptVersion> {
+  return send(versionsOf(pid), { method: "POST", headers: JSON_WRITE, body: JSON.stringify(body) }).then((r) =>
+    handle<KeptVersion>(r),
+  );
+}
+
+export function keepVersion(pid: string, name: string): Promise<KeptVersion> {
+  return postVersion(pid, { name });
+}
+
+export function releaseVersion(pid: string, version: string, notes: string): Promise<KeptVersion> {
+  return postVersion(pid, { version, notes });
+}
+
+export function compareVersion(pid: string, id: string): Promise<Comparison> {
+  return send(`${versionsOf(pid, id)}/compare`).then((r) => handle<Comparison>(r));
+}
+
+export function restoreVersion(pid: string, id: string): Promise<{ changed: string[]; missing: string[] }> {
+  return send(`${versionsOf(pid, id)}/restore`, { method: "POST", headers: CLIENT_HEADER }).then((r) =>
+    handle<{ changed: string[]; missing: string[] }>(r),
+  );
+}
+
+export function removeVersion(pid: string, id: string): Promise<unknown> {
+  return send(versionsOf(pid, id), { method: "DELETE", headers: CLIENT_HEADER }).then((r) => handle<unknown>(r));
+}
+
+/** A version, or `now`, whole, in one of the standard formats. */
+export function downloadVersion(pid: string, id: string, format: string): Promise<{ blob: Blob; filename: string }> {
+  return bytes(`${versionsOf(pid, id)}/download?format=${encodeURIComponent(format)}`);
+}
+
+export function downloadOntologyAs(id: string, format: string): Promise<{ blob: Blob; filename: string }> {
+  return bytes(`/api/ontologies/${encodeURIComponent(id)}/download?format=${encodeURIComponent(format)}`);
+}
+
+/** The model as a Mermaid class diagram. */
+export function getDiagram(id: string): Promise<{ mermaid: string; shown: number; total: number }> {
+  return send(`/api/ontologies/${encodeURIComponent(id)}/diagram`).then((r) =>
+    handle<{ mermaid: string; shown: number; total: number }>(r),
+  );
+}
+
 /** An agent's proposal (agent-proposals 5.3): what it wants changed, what
  *  that would do, and what a person decided. */
 export interface Proposal {

@@ -227,6 +227,9 @@ SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
 # without case. `*.original.ttl` is the one-time backup Save writes beside
 # a file (D-083): found as a file of its own, it would put every term in
 # the project twice.
+# Restore points and releases (versions 5.1, D-148): copies of the project's
+# files, never exported nor copied with it, as an export is one version.
+VERSIONS_DIR = ".versions"
 # What the model is for and its questions (requirements 5.1, D-147).
 REQUIREMENTS = "requirements.json"
 RESERVED = {"project.json", REQUIREMENTS, "queries", "data", ".draft", ".trash"}
@@ -1950,7 +1953,7 @@ class ProjectStore:
             # carries a version the person did not choose for it.
             return {
                 n for n in names
-                if n in (DRAFT_DIR, TRASH_DIR, PINS_DIR, PROPOSALS_DIR, ".git") or os.path.islink(os.path.join(where, n))
+                if n in (DRAFT_DIR, TRASH_DIR, PINS_DIR, PROPOSALS_DIR, VERSIONS_DIR, ".git") or os.path.islink(os.path.join(where, n))
                 or _is_junction(Path(where, n))
             }
 
@@ -2023,7 +2026,7 @@ class ProjectStore:
             here = Path(where)
             dirs[:] = [
                 d for d in dirs
-                if not (here == folder and d in (DRAFT_DIR, TRASH_DIR, PINS_DIR, PROPOSALS_DIR, ".git"))
+                if not (here == folder and d in (DRAFT_DIR, TRASH_DIR, PINS_DIR, PROPOSALS_DIR, VERSIONS_DIR, ".git"))
                 and not os.path.islink(here / d) and not _is_junction(here / d)
             ]
             found += [here / n for n in names if not os.path.islink(here / n)]

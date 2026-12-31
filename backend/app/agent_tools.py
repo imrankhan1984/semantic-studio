@@ -42,7 +42,7 @@ from typing import Any, Callable, Optional
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-from . import axioms, imports as imports_mod, proposals, reasoning, requirements, review, settings, sparql_exec
+from . import axioms, imports as imports_mod, proposals, reasoning, requirements, review, settings, sparql_exec, versions
 from .agent_access import OFF, PROPOSE, Agent, agents
 from .editing import NotOpen, editing_service, project_store
 from .graph_builder import labeler, node_details, search_nodes, term_kind
@@ -242,24 +242,6 @@ def _properties(held, graph: Graph, viz: dict, kind: str, words: str) -> dict:
     return answer
 
 
-def _rule(cls: str, item: dict) -> str:
-    """One item of the Rules block as a sentence."""
-    if item["type"] == "equivalent":
-        return f"{cls} is the same as {item['other']['label']}."
-    if item["type"] == "disjoint":
-        return f"No {cls} is also in {item['other']['label']}."
-    if item["type"] != "restriction":
-        return item.get("turtle", "")
-    prop, filler, n = item["property"]["label"], item.get("filler"), item.get("n")
-    what = f" {filler['label'] if filler.get('label') else filler.get('value', '')}" if filler else ""
-    said = {
-        "some": f"has “{prop}” with at least one{what}", "only": f"has “{prop}” only with{what}",
-        "exactly": f"has exactly {n} “{prop}”{what}", "atLeast": f"has at least {n} “{prop}”{what}",
-        "atMost": f"has at most {n} “{prop}”{what}", "value": f"has “{prop}” with the value{what}",
-    }[item["kind"]]
-    return f"Every {cls} {said}." if item["form"] == "every" else f"Anything that {said} is a {cls}."
-
-
 # --- the tools -------------------------------------------------------------------
 
 
@@ -311,7 +293,7 @@ def describe_term(ontology: str, term: str) -> dict:
         rules = []
         if term_kind(graph, URIRef(iri)) == "class":
             named = labeler(graph, held.label_langs(None))
-            rules = [_rule(named(URIRef(iri)), r) for r in axioms.read_only_rules(graph, URIRef(iri), named)]
+            rules = [axioms.rule_sentence(named(URIRef(iri)), r) for r in axioms.read_only_rules(graph, URIRef(iri), named)]
 
     def said(cell: dict) -> str:
         if cell["type"] == "uri":
@@ -530,6 +512,24 @@ def explain_conclusion(project: str, subject: str, predicate: str, object: str) 
     if why is None:
         raise ToolError("That is not a conclusion of the last run.")
     return {"note": NOTE, "why": why}
+
+
+@tool(
+    "project", project=PROJECT,
+    since=text("The name of a restore point or the number of a release; the last release when left out."),
+)
+def compare_versions(project: str, since: Optional[str] = None) -> dict:
+    """What changed in a project since a release or a restore point, in
+    sentences, and what may break for those who use it. Read it before you
+    write change notes."""
+    pid = _project(project)
+    kept = versions.listing(pid)["versions"]
+    found = next((v for v in kept if v["name"].casefold() == since.strip().casefold()), None) if since else versions.last_release(pid)
+    if found is None:
+        names = ", ".join(v["name"] for v in kept[:20])
+        raise ToolError(f"There is no such version. There are: {names}." if names else "The project has no version yet.")
+    report = versions.compared(pid, found["id"])
+    return {"note": NOTE, "since": found["name"], "nothingChanged": report["same"], "changes": report["notes"][:20_000], "suggestedVersion": report["nextVersion"]}
 
 
 def _proposing(asked: str) -> str:
