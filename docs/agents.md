@@ -36,13 +36,14 @@ agent* text; the Claude Desktop text starts a program inside the container.
 - *Which missions went to Mars? Answer from the Space Exploration ontology only.*
 - *Is there already a term for "supplier" in this model?*
 
+- *Draft terms from the texts I added.*
 - *Draft my project Shop from the questions it must answer.*
 - *Write the definitions my model lacks.*
 - *Give me a second opinion on what no rule can check.*
 - *Test what my model adds to your answers.*
 - *Add what is missing for handling returns to my project Shop.*
 
-These nine are also ready-made tasks (MCP prompts), which some agents list for you.
+These ten are also ready-made tasks (MCP prompts), which some agents list for you.
 
 ## When it proposes changes
 
@@ -82,6 +83,7 @@ export or a copy of the project.
 | `read_requirements` | What the model is for, its questions and their results |
 | `compare_versions` | What changed since a release, and what may break |
 | `propose_changes` | Proposes changes, and learns what they would break |
+| `read_sources` | The texts you added for it to draft from |
 | `read_proposals` | What was proposed, what you decided, and your notes |
 
 ## For an agent that does not run Semantic Studio

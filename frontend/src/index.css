@@ -8339,3 +8339,48 @@ kbd {
 .versions-ready li {
   margin: 6px 0;
 }
+
+/* Start faster and the table (start-faster 5). */
+.start-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 8px 0;
+}
+
+.start-form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.proposal-quote {
+  margin: 2px 0 6px 24px;
+}
+
+.term-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.term-table th,
+.term-table td {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  text-align: left;
+  vertical-align: top;
+}
+
+.term-table textarea {
+  width: 100%;
+  min-width: 160px;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}

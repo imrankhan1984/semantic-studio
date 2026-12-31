@@ -4115,3 +4115,21 @@ EXPECTED OUTPUT
   imported: a check reads nobody's library or keys. A lone file's own
   namespace is the one most of its terms are in, since the design checks read
   own terms alone.
+
+- **Start faster** (2026-12-31, spec `start-faster`, D-150). A spreadsheet, a
+  pattern, texts, the table and the merge.
+
+  **Everything ends as a proposal.** A rule that writes a model from a file is
+  as able to be wrong as an agent, so it goes through the same page, with a
+  reason per line and the effect worked out.
+
+  **A code is not a number.** 00412 read as a whole number loses its zeros, so
+  a column with leading zeros stays text.
+
+  **A merge** swaps the old address for the kept one in every file, as a
+  rename does, and leaves behind what the kept term says once. The old names
+  become other names, so a search for the old word still finds it. The kept
+  term keeps its place on the canvas.
+
+  **The table keeps a row it is filling** when only what is missing is shown:
+  a row that left at once took the cursor with it.

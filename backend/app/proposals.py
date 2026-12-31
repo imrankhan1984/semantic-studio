@@ -99,7 +99,9 @@ ACTIONS: dict[str, tuple[tuple, tuple]] = {
 }
 _EXPECT = {"an answer": requirements.ANSWER, "no answer": requirements.NONE}
 SPARQL_MAX = 20_000
-FIELDS = sorted({f for needs, may in ACTIONS.values() for f in (*needs, *may)})
+# Any change may say where it comes from (start-faster 5.3).
+CITED = ("source", "quote")
+FIELDS = sorted({*CITED} | {f for needs, may in ACTIONS.values() for f in (*needs, *may)})
 
 
 class ProposalError(ValueError):
@@ -141,10 +143,13 @@ def checked(changes: Any) -> list[dict]:
         if do not in ACTIONS:
             raise ProposalError(f"{where}: do must be one of {', '.join(ACTIONS)}.")
         needs, may = ACTIONS[do]
-        unknown = [k for k in change if k not in ("do", "why", *needs, *may)]
+        unknown = [k for k in change if k not in ("do", "why", *CITED, *needs, *may)]
         if unknown:
             raise ProposalError(f"{where}: {do} takes no {', '.join(map(str, unknown))[:100]}.")
         clean: dict = {"do": do, "why": _text(change.get("why"), f"{where}: why")}
+        if any(change.get(k) for k in CITED):
+            for field in CITED:
+                clean[field] = _text(change.get(field), f"{where}: {field}", limit=600)
         for field in (*needs, *may):
             value = change.get(field)
             if field == "count":
@@ -557,6 +562,7 @@ def submit(pid: str, agent: str, title: Any, reason: Any, changes: Any) -> dict:
     title, reason = _text(title, "title", limit=120), _text(reason, "reason")
     clean = checked(changes)
     editing_service.primary(pid)
+    _cited(pid, clean)
     with _lock:
         if waiting(pid) >= WAITING_MAX:
             raise ProposalError(f"{WAITING_MAX} proposals are waiting already. Ask the person to decide on some first.")
@@ -576,12 +582,31 @@ def submit(pid: str, agent: str, title: Any, reason: Any, changes: Any) -> dict:
         )
     proposal = {
         "id": f"prp-{secrets.token_hex(6)}", "status": WAITING, "by": agent, "at": _now(), "title": title, "reason": reason,
-        "changes": [{"change": c, "sentence": sentence(_named(pid, c)), "why": c["why"], **({"query": c["sparql"]} if "sparql" in c else {})} for c in clean], "effect": effect,
+        "changes": [{"change": c, "sentence": sentence(_named(pid, c)), "why": c["why"], **({"query": c["sparql"]} if "sparql" in c else {}),
+                     **({"quote": c["quote"], "source": c["source"]} if "quote" in c else {})} for c in clean], "effect": effect,
     }
     with _lock:
         _write(pid, proposal)
         _prune(pid)
     return proposal
+
+
+def _cited(pid: str, changes: list[dict]) -> None:
+    """A quote is in the text it names, word for word, or nothing is kept."""
+    from . import drafts
+
+    for n, change in enumerate(changes, 1):
+        if "quote" not in change:
+            continue
+        try:
+            there = drafts.quoted(pid, change["source"], change["quote"])
+        except drafts.DraftError as exc:
+            raise ProposalError(f"Nothing was proposed. Change {n}: {exc}") from exc
+        if not there:
+            raise ProposalError(
+                f"Nothing was proposed. Change {n} quotes words that are not in {change['source']}. "
+                "Quote the text exactly, or leave source and quote out."
+            )
 
 
 def _prune(pid: str) -> None:

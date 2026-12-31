@@ -78,13 +78,14 @@ from __future__ import annotations
 import json
 import re
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Annotated, Literal, Optional
 
-from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Body, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import proposals, reasoning, references, requirements, review, settings, versions, vocabularies
+from .. import drafts, grid, proposals, reasoning, references, requirements, review, settings, tabular, versions, vocabularies
 from ..agent_pack import PackTooLarge
 from ..dependencies import SourceMoved
 from ..editing import (
@@ -981,6 +982,108 @@ def download_version(pid: str, version: str, format: str = Query(default="turtle
         else:
             data, name, media = versions.download(pid, version, format)
     return Response(content=data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# --- starting faster (start-faster 5, D-150) ---------------------------------------
+
+
+@contextmanager
+def _draft_errors():
+    try:
+        with _errors():
+            yield
+    except (drafts.DraftError, tabular.TabularError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class PatternDraft(BaseModel):
+    pattern: str = Field(max_length=40)
+    names: dict[str, str]
+
+
+class NewSource(BaseModel):
+    name: str = Field(max_length=300)
+    text: str = Field(max_length=drafts.SOURCE_BYTES)
+
+
+@router.get("/{pid}/drafts")
+def get_drafts(pid: str) -> dict:
+    """The patterns, and the texts of the project."""
+    with _draft_errors():
+        found = drafts.sources(pid)
+        return {
+            "patterns": [
+                {"id": k, **{f: p[f] for f in ("name", "when", "example", "warns")},
+                 "names": [{"id": i, "label": label, "example": e} for i, label, e in p["names"]]}
+                for k, p in drafts.PATTERNS.items()
+            ],
+            "sources": found,
+        }
+
+
+def _given(model, pid: str, body: Optional[dict], refusal: str):
+    """The project matched, then the body read: an id not issued is 404."""
+    project_store.folder(pid)
+    try:
+        return model.model_validate(body or {})
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=refusal) from exc
+
+
+@router.post("/{pid}/drafts/pattern")
+def draft_from_pattern(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    with _draft_errors():
+        body = _given(PatternDraft, pid, body, "Name the pattern and each of its parts.")
+        return drafts.from_pattern(pid, body.pattern, body.names)
+
+
+@router.post("/{pid}/drafts/table")
+def draft_from_table(pid: str, file: Optional[UploadFile] = File(None), name: str = Form("", max_length=200)) -> dict:
+    """One sheet or CSV file as a proposal: a class and its attributes."""
+    with _draft_errors():
+        editing_service.primary(pid)
+        if file is None:
+            raise drafts.DraftError("Choose a file.")
+        data = file.file.read(tabular.MAX_BYTES + 1)
+        tabular.check_size(len(data))
+        filename = Path(file.filename or "file").name
+        return drafts.from_table(pid, tabular.read_file(data, filename, {}), filename, name)
+
+
+@router.post("/{pid}/sources")
+def add_source(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    with _draft_errors():
+        body = _given(NewSource, pid, body, "Name the text, and send at most 2 MB of it.")
+        return drafts.add_source(pid, body.name, body.text)
+
+
+@router.delete("/{pid}/sources/{name}")
+def remove_source(pid: str, name: str) -> dict:
+    with _draft_errors():
+        project_store.folder(pid)
+        drafts.remove_source(pid, name)
+        return {"removed": name}
+
+
+class Cell(BaseModel):
+    iri: str = Field(max_length=2_000)
+    field: Literal["name", "definition"]
+    lang: str = Field(max_length=40)
+    value: str = Field(max_length=10_000)
+
+
+@router.get("/{pid}/grid")
+def get_grid(pid: str) -> dict:
+    """Every term's names and definitions, a language a column (5.4)."""
+    with _draft_errors():
+        return grid.read(pid)
+
+
+@router.put("/{pid}/grid")
+def put_cell(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    with _draft_errors():
+        cell = _given(Cell, pid, body, "Name the term, the column, the language and its text.")
+        return grid.write(pid, cell.iri, cell.field, cell.lang, cell.value)
 
 
 # --- agents' proposals (agent-proposals 5.3, D-146) -----------------------------

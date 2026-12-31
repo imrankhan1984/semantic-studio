@@ -90,7 +90,7 @@ const PROPERTY_WORDS: Record<string, [string, string]> = {
 };
 
 /** What *Replaced by* offers: a term of the same kind (5.3 item 4). */
-const PICKER_KIND: Record<string, SearchKind> = {
+export const PICKER_KIND: Record<string, SearchKind> = {
   class: "class",
   concept: "concept",
   "object property": "objectProperty",

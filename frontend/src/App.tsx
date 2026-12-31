@@ -263,6 +263,7 @@ import SearchBox from "./components/SearchBox";
 import SourceView from "./components/SourceView";
 import ChecksView from "./components/ChecksView";
 import ProposalsView from "./components/ProposalsView";
+import TermTable from "./components/TermTable";
 import VersionsView from "./components/VersionsView";
 import RequirementsView from "./components/RequirementsView";
 import ReviewView from "./components/ReviewView";
@@ -1627,7 +1628,7 @@ export default function App() {
   // The design checks (design-checks 5.4, 5.9). A project document's View is
   // its Turtle editor, so the switch for it lives here; the editor stays
   // mounted, hidden, so nothing typed is lost to a look at the report.
-  const [projectPane, setProjectPane] = useState<"turtle" | "checks" | "review" | "proposals" | "requirements" | "versions">("turtle");
+  const [projectPane, setProjectPane] = useState<"turtle" | "checks" | "review" | "proposals" | "requirements" | "versions" | "table">("turtle");
   const [waitingProposals, setWaitingProposals] = useWaitingProposals(openProjectSummary?.id ?? null);
   const showProposals = useCallback(() => {
     guardEditor(() => {
@@ -2954,6 +2955,13 @@ export default function App() {
                     Turtle
                   </button>
                   <button
+                    className={projectPane === "table" ? "mode-tab active" : "mode-tab"}
+                    aria-pressed={projectPane === "table"}
+                    onClick={() => projectPane !== "table" && guardEditor(() => setProjectPane("table"))}
+                  >
+                    Table
+                  </button>
+                  <button
                     className={projectPane === "requirements" ? "mode-tab active" : "mode-tab"}
                     aria-pressed={projectPane === "requirements"}
                     onClick={() => setProjectPane("requirements")}
@@ -3009,6 +3017,14 @@ export default function App() {
                     ownBase={openProjectSummary.baseIri}
                     onOpen={openFromChecks}
                     onQuestions={(from) => (from === "requirements" ? setProjectPane("requirements") : onPickMode("query"))}
+                  />
+                )}
+                {projectPane === "table" && (
+                  <TermTable
+                    key={openProjectSummary.id}
+                    projectId={openProjectSummary.id}
+                    revision={modelRevision}
+                    onChanged={() => projectStore.reload()}
                   />
                 )}
                 {projectPane === "versions" && modelOntologyId && (

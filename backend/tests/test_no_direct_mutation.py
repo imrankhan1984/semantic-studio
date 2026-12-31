@@ -154,6 +154,9 @@ def test_only_the_command_and_apply_routes_call_the_mutators():
     # each file's text as the editor does (versions 5.3, D-148).
     kept = {k for k in callers if k.startswith("versions.py")}
     assert kept == {"versions.py:release", "versions.py:restore"}
-    callers = {k: v for k, v in callers.items() if k not in kept}
+    # A cell of the table is one command (start-faster 5.4, D-150); a draft
+    # runs none, so drafts.py is not here.
+    assert {k for k in callers if k.startswith("grid.py")} == {"grid.py:write"}
+    callers = {k: v for k, v in callers.items() if k not in kept and k != "grid.py:write"}
     assert {key.split(":")[0] for key in callers} == {"projects.py"}
     assert {key.split(":")[1] for key in callers} == ALLOWED_ROUTES

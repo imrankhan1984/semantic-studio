@@ -97,7 +97,8 @@ import { describeValue, typeOfValue, valueProblem, toValue } from "../modeling/v
 import { isShapesDoc, projectStore, useProjectSelector } from "../state/projectStore";
 import type { CanvasSet, NodeDetails, ProjectKind } from "../types";
 import AnnotationAdder, { ValueInput } from "./AnnotationAdder";
-import DeleteDialog from "./DeleteDialog";
+import DeleteDialog, { PICKER_KIND } from "./DeleteDialog";
+import MergeDialog from "./MergeDialog";
 import MoveToFileDialog from "./MoveToFileDialog";
 import { Block, InlineText, useCopy, useReturnFocus, useRunner, type Runner } from "./EditParts";
 import EditStructure from "./EditStructure";
@@ -212,6 +213,7 @@ export default function EditSection({
   const [deleting, setDeleting] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [deprecating, setDeprecating] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [moving, setMoving] = useState(false);
   // Somewhere to move to (5.8 item 5): another ontology or vocabulary file.
   const canMove = useProjectSelector((s) => s.documents.filter((d) => !isShapesDoc(d)).length > 1);
@@ -649,6 +651,11 @@ export default function EditSection({
             Move {name} to file…
           </button>
         )}
+        {PICKER_KIND[model.kind] && (
+          <button type="button" className="ghost" onClick={() => setMerging(true)}>
+            Merge {name} into…
+          </button>
+        )}
         <button
           type="button"
           className="ghost"
@@ -689,6 +696,18 @@ export default function EditSection({
           start="deprecate"
           kind={model.kind}
           onDone={() => setDeprecating(false)}
+        />
+      )}
+      {merging && (
+        <MergeDialog
+          iri={iri}
+          label={name}
+          kind={model.kind}
+          runner={runner}
+          onDone={(kept) => {
+            setMerging(false);
+            if (kept) onDeleted(iri);
+          }}
         />
       )}
       {deleting && (
