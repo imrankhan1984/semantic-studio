@@ -525,6 +525,24 @@ def _marked(item: dict, g: Graph, node) -> dict:
     return item
 
 
+def rule_sentence(cls: str, item: dict) -> str:
+    """One item of the Rules block as a sentence."""
+    if item["type"] == "equivalent":
+        return f"{cls} is the same as {item['other']['label']}."
+    if item["type"] == "disjoint":
+        return f"No {cls} is also in {item['other']['label']}."
+    if item["type"] != "restriction":
+        return item.get("turtle", "")
+    prop, filler, n = item["property"]["label"], item.get("filler"), item.get("n")
+    what = f" {filler['label'] if filler.get('label') else filler.get('value', '')}" if filler else ""
+    said = {
+        "some": f"has “{prop}” with at least one{what}", "only": f"has “{prop}” only with{what}",
+        "exactly": f"has exactly {n} “{prop}”{what}", "atLeast": f"has at least {n} “{prop}”{what}",
+        "atMost": f"has at most {n} “{prop}”{what}", "value": f"has “{prop}” with the value{what}",
+    }[item["kind"]]
+    return f"Every {cls} {said}." if item["form"] == "every" else f"Anything that {said} is a {cls}."
+
+
 def read_only_rules(g: Graph, cls: URIRef, name: Name) -> list[dict]:
     """The same items for a class no one here may change, a library
     ontology's (explore-rules 5.3): with no document of the person's, none

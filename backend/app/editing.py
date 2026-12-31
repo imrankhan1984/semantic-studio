@@ -2022,6 +2022,30 @@ def cmd_deprecate(ctx: Context, a: dict) -> Change:
     return _change(ctx.graph, f"Deprecated {name}", adds)
 
 
+def cmd_set_version(ctx: Context, a: dict) -> Change:
+    """What a release says of itself (versions 5.3), on the ontology header,
+    as one undo step: owl:versionInfo, owl:versionIRI under the header's own
+    address, owl:priorVersion and dcterms:modified, each in place of the
+    last release's."""
+    version, day = a.get("version"), a.get("date")
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise CommandError("A version is three numbers, such as 1.2.0.")
+    if not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+        raise CommandError("A date is written as 2026-12-31.")
+    header = header_of(ctx.graph)
+    if header is None:
+        raise CommandError("This model has no ontology header (owl:Ontology). Add one in Turtle first.")
+    before = next(iter(sorted(ctx.graph.objects(header, OWL.versionIRI))), None)
+    iri = URIRef(f"{str(header).rstrip('#/')}/{version}")
+    new = {
+        OWL.versionInfo: Literal(version), OWL.versionIRI: iri,
+        DCTERMS.modified: Literal(day, datatype=XSD.date),
+        **({OWL.priorVersion: before} if isinstance(before, URIRef) and before != iri else {}),
+    }
+    removes = [(header, p, o) for p in new for o in ctx.graph.objects(header, p)]
+    return _change(ctx.graph, f"Released {version}", [(header, p, o) for p, o in new.items()], removes)
+
+
 # --- delete, with its impact summary (5.5) -----------------------------------
 
 _HIERARCHY = {
@@ -3647,6 +3671,9 @@ def text_mentions(text: str, iri: URIRef, prefixes: dict) -> bool:
 # anything, with the sentence that says where it lives. A command's other
 # arguments only point (a range, a parent, a filler) and stay allowed;
 # _cross_file_change catches any statement about such a term these miss.
+# Three numbers, none with a leading zero (semantic versioning).
+VERSION = re.compile(r"(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})")
+
 SUBJECT_ARGS = {
     **{n: "iri" for n in (
         "SetLabel", "SetComment", "AddAnnotation", "RemoveAnnotation", "ReplaceAnnotation", "DeleteEntity",
@@ -3674,6 +3701,7 @@ COMMANDS: dict[str, Callable[[Context, dict], Change]] = {
     "CreateConcept": cmd_create_concept,
     "SetLabel": cmd_set_label,
     "SetComment": cmd_set_comment,
+    "SetVersion": cmd_set_version,
     "AddAnnotation": cmd_add_annotation,
     "RemoveAnnotation": cmd_remove_annotation,
     "ReplaceAnnotation": cmd_replace_annotation,

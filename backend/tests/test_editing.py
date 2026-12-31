@@ -174,6 +174,8 @@ COMMAND_CASES = [
     ("SetComment", {"iri": "shop:Invoice", "value": "A request for payment."},
      [(U("Invoice"), RDFS.comment, Literal("A request for payment.", lang="en"))], [],
      "Set comment of Bill (en)"),
+    ("SetVersion", {"version": "1.2.0", "date": "2026-12-31"},
+     [(None, OWL.versionInfo, Literal("1.2.0"))], [], "Released 1.2.0"),
     ("AddSubClassOf", {"child": "shop:Invoice", "parent": "shop:Person"},
      [(U("Invoice"), RDFS.subClassOf, U("Person"))], [], "Made Bill a subclass of Person"),
     ("RemoveSubClassOf", {"child": "shop:Invoice", "parent": "shop:Person"},

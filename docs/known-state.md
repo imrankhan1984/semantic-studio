@@ -4074,3 +4074,24 @@ EXPECTED OUTPUT
 
   **A question an agent proposes is no undo step.** It lives beside the model,
   so `add_question` hands back its own way back for a proposal that fails.
+
+- **Versions** (2026-12-31, spec `versions`, D-148). Comparison, restore points
+  and releases.
+
+  **Compared as terms, not text.** A line comparison of Turtle shows an order;
+  a set of triples shows every rule as changed, since its blank nodes are named
+  anew each time (CF-15). So a rule is compared as its sentence.
+
+  **May break** is what could change the answer of a query, a mapping or data
+  written before: a term gone or renamed, ends or a parent moved, a rule added.
+  The next number is suggested from it, and can be edited.
+
+  **A rename is recognized** by the same name and kind under another address,
+  else by most of the same statements; the second says *likely*.
+
+  **KGCL** is checked against its published grammar by hand, not in the suite:
+  it needs a parser package. It cannot write a single quote inside a text, so
+  one becomes ’.
+
+  **Mermaid only.** An SVG would need a layout on the server; Mermaid text is
+  drawn by the place it is pasted, and the graph's PNG export stays.

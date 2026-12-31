@@ -69,6 +69,13 @@ What Semantic Studio does, page by page. To install it, see the README.
   right: an answer, no answer, or today's answer, kept. The page and the review
   say which questions fail and what changed, and the page lists the terms no
   question uses.
+- **Versions** (**View**, **Versions**, in a project): what changed since the last
+  release, in sentences, with what may affect those who use the model. Keep a
+  restore point and go back to it, or release a numbered version: the number
+  and the notes are suggested, and the model states its version, its address and
+  the version before. Download any version, or the model as it is, as Turtle,
+  RDF/XML, JSON-LD or N-Triples (a library ontology too, in **View**), and copy
+  the model as a Mermaid diagram for a README or a wiki.
 - **Review my model** (**Review**, beside *Save* in a project): one press answers
   four questions, with what to fix first. *Is it consistent?* names a class that
   can never have members and why (*every Van must have at least 2 wheels, and

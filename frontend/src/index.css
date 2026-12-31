@@ -8306,3 +8306,26 @@ kbd {
 .proposal-query {
   margin: 4px 0 6px 24px;
 }
+
+/* Versions (versions 5.6). */
+.versions-notes > span {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.versions-notes textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.versions-changes h5 {
+  display: inline;
+  font-size: var(--fs-sm);
+}

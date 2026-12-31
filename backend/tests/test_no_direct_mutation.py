@@ -150,5 +150,10 @@ def test_only_the_command_and_apply_routes_call_the_mutators():
         if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_run" and getattr(n.args[0], "id", "") == "editing_service"
     }
     assert handed == {"accept"}
+    # A release writes its version through SetVersion, and going back applies
+    # each file's text as the editor does (versions 5.3, D-148).
+    kept = {k for k in callers if k.startswith("versions.py")}
+    assert kept == {"versions.py:release", "versions.py:restore"}
+    callers = {k: v for k, v in callers.items() if k not in kept}
     assert {key.split(":")[0] for key in callers} == {"projects.py"}
     assert {key.split(":")[1] for key in callers} == ALLOWED_ROUTES

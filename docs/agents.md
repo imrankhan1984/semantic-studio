@@ -79,6 +79,7 @@ export or a copy of the project.
 | `reason_over_model` | What follows that nobody wrote, and any contradiction |
 | `explain_conclusion` | Why one conclusion follows |
 | `read_requirements` | What the model is for, its questions and their results |
+| `compare_versions` | What changed since a release, and what may break |
 | `propose_changes` | Proposes changes, and learns what they would break |
 | `read_proposals` | What was proposed, what you decided, and your notes |
 

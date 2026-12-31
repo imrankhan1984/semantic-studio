@@ -47,7 +47,9 @@ EXPECTED OUTPUT
 */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getSource, type CheckFinding } from "../api";
+import { downloadOntologyAs, getSource, type CheckFinding } from "../api";
+import { triggerDownload } from "../download";
+import { FORMATS } from "../versionWords";
 import type { Destination } from "../checks/report";
 import ChecksView from "./ChecksView";
 import { findTargetLine, targetMissingMessage } from "../sourceTarget";
@@ -254,6 +256,26 @@ export default function SourceView({ ontologyId, target = null, onTargetResolved
           )}
         </div>
 
+        {ontologyId && !checking && (
+          // A select that acts and goes back to its own words (versions 5.4).
+          <select
+            aria-label="Download in another format"
+            value=""
+            onChange={(e) => {
+              downloadOntologyAs(ontologyId, e.target.value).then(
+                (file) => triggerDownload(file.blob, file.filename),
+                (problem: unknown) => setError(problem instanceof Error ? problem.message : String(problem)),
+              );
+            }}
+          >
+            <option value="">Download as…</option>
+            {FORMATS.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        )}
         {!checking && (
         <div className="source-search">
           <input
