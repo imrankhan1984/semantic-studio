@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2634 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2375 tests, vitest
+cd backend  && python -m pytest tests    # 2649 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2382 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -236,6 +236,10 @@ backend/app/
   reasoning_worker.py  The reasoner process's body: OWL-RL and the probe run;
                      the only importer of owlrl
   shapes_form.py     A SHACL shape as the form reads it, read-only parts, suggestions
+  library_search.py  Home's search inside the library (D-140): each entry's term
+                     index, written beside its file when it is added; older
+                     entries and closed projects read once on one background
+                     thread, the graph never kept
   queries_store.py   Saved queries, visual or text, one JSON file each
   query_export.py    One library ontology's saved queries as a zip of .rq
                      files and a README, for the removal dialog (D-122)
@@ -648,6 +652,8 @@ leaves one behind.
 - No rule sets `color: var(--accent)`: accent text is `--accent-text`; buttons keep `--accent`; `.chip-index` digits are `--accent-contrast`; the gutter has no opacity; `styles.test.ts` measures every light `.sparql-*` colour. [Portal foundations]
 - The button set is `:where()` rules, and the plain `button` rule sets no font or padding: element specificity outranks the set. [Portal foundations]
 - Removal starts only in a Home card's menu; its ⋮ is `aria-disabled` while counting, and Home refocuses when the card goes. [Portal foundations]
+- Home's search reads an index, never a graph: `store.add` writes it, a missing one is built on the background thread with the graph let go, and that parse never connects (`replaying_contexts(only=True)`), even to an allowed host (D-140). [Search inside the library]
+- A term opened from outside its ontology (`openTerm`) sets `pendingSelection` and `drawWhenReady` before `activeId` changes; the draw waits for that ontology's own graph (D-140). [Search inside the library]
 - Home's start focus is `focus({ preventScroll: true })`. [Portal foundations]
 - Mount makes two requests, the ontology list and the project list; the home screen makes none to `/graph`. [card grid, authoring foundations]
 - Home shows no catalogue and downloads nothing: the examples are library entries (D-111); `CatalogueList` is Settings → Library's alone. [Home and examples, Home and header]

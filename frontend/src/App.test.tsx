@@ -88,6 +88,7 @@ const {
   uploadOntology,
   listSavedQueries,
   getNeighborhood,
+  searchLibrary,
   fetchHierarchy,
   getNodeDetails,
   getQuerySchema,
@@ -132,6 +133,7 @@ const {
   uploadOntology: vi.fn(),
   listSavedQueries: vi.fn(),
   getNeighborhood: vi.fn(),
+  searchLibrary: vi.fn(),
   fetchHierarchy: vi.fn(),
   // The four below arrived with the Explore starting panel and the mode
   // regression test: the detail panel, the query builder and the source view all
@@ -203,6 +205,7 @@ vi.mock("./api", async (importOriginal) => ({
   fetchOntology,
   uploadOntology,
   listSavedQueries,
+  searchLibrary,
   getNeighborhood,
   fetchHierarchy,
   getNodeDetails,
@@ -4753,5 +4756,31 @@ describe("App graph filters: an explicit ask over an empty filtered graph (code 
     });
     expect(screen.getByTestId("graph").getAttribute("data-filtered-empty")).toBe("no");
     localStorage.removeItem("semantic-studio-legend");
+  });
+});
+
+describe("App: a term found from Home (library-search 5.4, U-14)", () => {
+  it("opens its ontology in Explore with the term selected, and draws it when the budget left it out", async () => {
+    searchLibrary.mockResolvedValue({
+      groups: [{
+        ontologyId: "o1", name: "FIBO", project: null, doc: null, file: null, total: 1,
+        hits: [{ id: "http://x/undrawn", label: "Undrawn term", kind: "class" }],
+      }],
+      pending: 0,
+      failed: [],
+    });
+    await renderApp();
+    await act(async () => {
+      fireEvent.change(document.querySelector("#home-search")!, { target: { value: "undrawn" } });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    getNeighborhood.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Undrawn term/ }));
+    });
+    expect(homeShown()).toBe(false);
+    expect(screen.getByRole("tab", { name: /explore/i }).getAttribute("aria-selected")).toBe("true");
+    expect(getNeighborhood).toHaveBeenCalledTimes(1);
+    expect(getNeighborhood).toHaveBeenCalledWith("o1", "http://x/undrawn", undefined, false);
   });
 });

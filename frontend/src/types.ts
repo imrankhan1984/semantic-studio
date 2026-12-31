@@ -217,6 +217,34 @@ export interface SparqlTerm {
   datatype?: string | null;
 }
 
+// Home's search inside the library (library-search): one group per file.
+export interface LibraryHit {
+  id: string;
+  label: string;
+  kind: string;
+  classType?: string | null;
+}
+
+export interface LibraryGroup {
+  ontologyId: string;
+  name: string;
+  /** The project's id, and the file in it; null for a library ontology. */
+  project: string | null;
+  doc: string | null;
+  file: string | null;
+  /** Every match in the file; `hits` holds the first 50 at most. */
+  total: number;
+  hits: LibraryHit[];
+}
+
+export interface LibraryAnswer {
+  groups: LibraryGroup[];
+  /** Files still being read for the first time. */
+  pending: number;
+  /** Names of files that could not be read. */
+  failed: string[];
+}
+
 // The full result set of a SPARQL query.
 export interface SparqlResults {
   // Which kind of query answered (D-139). A CONSTRUCT or DESCRIBE answers in

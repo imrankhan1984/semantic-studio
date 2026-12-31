@@ -3895,3 +3895,21 @@ EXPECTED OUTPUT
 - **`turtle` can be null.** A query can build an address such as
   `http://a> <b`, which rdflib refuses to serialize. The row is still shown.
 - **`DESCRIBE *` is refused with a sentence**: rdflib 7.6 fails to translate it.
+
+### Search inside the library (U-14, D-140)
+
+- **The index is written where the view already exists.** `store.add` builds
+  the graph view for its counts, so the index costs one small file there. A
+  library older than this feature has none; its files are parsed once, one at a
+  time, on one background thread, and the answer says how many are left.
+- **The graph is let go.** `Ontology.ensure_loaded` keeps what it parses, so an
+  index built through it would hold every ontology in memory after one search.
+  `_index_entry` parses for itself unless the graph is already there.
+- **It never connects.** A person searching has not asked to download anything,
+  and a remembered *Allow* for a context host would otherwise let the parse out
+  silently. `replaying_contexts(only=True)` refuses what has no kept copy, and
+  the file is listed as not read.
+- **A project's index is in memory only**, keyed on the file's time and size, or
+  on the revision while it is open. Nothing is written into a project's folder.
+- **`addedAt` is in the index** because a bundled example is replaced under its
+  own id when its file changes.

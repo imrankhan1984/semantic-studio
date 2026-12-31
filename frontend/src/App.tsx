@@ -283,6 +283,7 @@ import { useQueryBuilder } from "./sparql/useQueryBuilder";
 import type {
   ExampleQuestion,
   VizNodes,
+  LibraryGroup,
   SparqlResults,
   AppMode,
   ApprovalRequest,
@@ -1780,6 +1781,17 @@ export default function App() {
     selectAndFocus(iri, true);
   }, [activeId, selectAndFocus]);
 
+  // A term opened from outside its ontology may be outside the drawn part of
+  // the graph; once that graph is here, it is drawn as a search pick would be.
+  const drawWhenReady = useRef<string | null>(null);
+  const [drawTick, setDrawTick] = useState(0);
+  useEffect(() => {
+    const iri = drawWhenReady.current;
+    if (iri === null || !drawnIds) return;
+    drawWhenReady.current = null;
+    if (!drawnIds.has(iri)) void onExpand(iri);
+  }, [drawnIds, drawTick, onExpand]);
+
   // The distinct edge kinds present, for the legend's "relations" section.
   const edgeKinds = useMemo(() => {
     if (!graphData) return [];
@@ -1914,7 +1926,7 @@ export default function App() {
   );
 
   const openProjectById = useCallback(
-    (pid: string) => {
+    (pid: string, then?: () => void) => {
       const go = async () => {
         setProjectBusyId(pid);
         try {
@@ -1922,6 +1934,7 @@ export default function App() {
           // A project opens on its model: the tree, the canvas and the form
           // (5.4), so a learner starts where the building is done.
           enterMode(oid, "hierarchy");
+          then?.();
         } catch (e: unknown) {
           failed(e);
         } finally {
@@ -2117,6 +2130,35 @@ export default function App() {
       selectAndFocus(iri, true);
     }
   };
+
+  // A term found by Home's search (library-search 5.4), or a query result from
+  // another ontology: its file opens with the term selected. A library
+  // ontology opens in Explore, where the term is drawn even when the node
+  // budget left it out; a project's file on its Edit page.
+  const openTerm = (group: Pick<LibraryGroup, "ontologyId" | "project" | "doc">, iri: string) => {
+    const { project, doc } = group;
+    if (project && doc) {
+      if (projectStore.getSnapshot().project?.id === project) onOpenFile(doc, iri);
+      else openProjectById(project, () => onOpenFileRef.current(doc, iri));
+      return;
+    }
+    const go = () => {
+      drawWhenReady.current = iri;
+      if (activeIdRef.current === group.ontologyId) {
+        enterMode(group.ontologyId, "explore");
+        selectAndFocus(iri, true);
+        setDrawTick((t) => t + 1);
+      } else {
+        pendingSelection.current = iri;
+        enterMode(group.ontologyId, "explore");
+      }
+    };
+    if (projectStore.getSnapshot().project) exitProject(go);
+    else guardEditor(go);
+  };
+  // openProjectById answers after an await, when this render's closures are old.
+  const onOpenFileRef = useRef(onOpenFile);
+  onOpenFileRef.current = onOpenFile;
 
   // A file removed in Files (5.5 item 7): when it was the one shown, the
   // views go to the file the store moved to, as its id is gone.
@@ -2561,6 +2603,7 @@ export default function App() {
           onRemove={(id) => void onRemove(id)}
           onOpenDialog={openDialog}
           onStartProject={(id) => setNewProject({ source: id })}
+          onOpenTerm={openTerm}
           projects={{
             list: projects,
             loading: projectsLoading,
