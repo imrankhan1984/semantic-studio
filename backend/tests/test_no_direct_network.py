@@ -44,6 +44,9 @@ APP_DIR = Path(__file__).resolve().parent.parent / "app"
 ALLOWED = {"network_broker.py", "net_guard.py"}
 # Its own server only; held to that by the two tests at its name below.
 LAUNCHER = "launcher.py"
+# What an agent that only starts programs runs (agent-access 5.4, D-145): it
+# talks to the application on this computer and nowhere else.
+BRIDGE = "agent_bridge.py"
 
 _CLIENTS = r"(?:httpx|requests|urllib3|aiohttp|socket|http\.client|urllib\.request)"
 FORBIDDEN = [
@@ -96,7 +99,7 @@ def test_only_the_broker_and_the_guard_reach_the_network():
     for path in files:
         if path.name in ALLOWED and path.parent == APP_DIR:
             continue
-        if path == APP_DIR / LAUNCHER:
+        if path in (APP_DIR / LAUNCHER, APP_DIR / BRIDGE):
             continue
         for hit in violations(path.read_text(encoding="utf-8")):
             offenders.append(f"{path.relative_to(APP_DIR.parent)} {hit}")
@@ -148,6 +151,14 @@ def test_the_launcher_holds_only_its_loopback_socket_and_http_client():
     seen = {"line " + hit.split(": ", 1)[1] for hit in violations(source)}
     assert seen == LAUNCHER_ALLOWED
     assert re.search(r"^\s*(?:import|from)\s+urllib\b", source, re.M) is None
+
+
+def test_the_bridge_reaches_only_its_loopback_constant_through_http_client():
+    source = (APP_DIR / BRIDGE).read_text(encoding="utf-8")
+    assert {"line " + hit.split(": ", 1)[1] for hit in violations(source)} == {"line import http.client"}
+    assert re.search(r'^LOOPBACK = "127\.0\.0\.1"$', source, re.M)
+    assert set(re.findall(r"HTTPConnection\(([^,)]*)", source)) == {"LOOPBACK"}
+    assert re.search(r"^\s*(?:import|from)\s+(?:urllib|\.|app)\b", source, re.M) is None
 
 
 def test_the_launcher_connects_and_binds_only_to_its_loopback_constant():

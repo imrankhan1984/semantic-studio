@@ -87,6 +87,13 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 GUARDED_READS = ("/api/folders",)
 
 
+# The agent door (agent-access 5.2, D-145): a client that is no page of ours
+# cannot be asked for the page's header. Its key stands in the header's place
+# (routers/agents.py); the Host and Origin rules here hold for it still, so a
+# web page is refused before a key is looked at.
+AGENT_DOOR = "/mcp"
+
+
 def guarded(method: str, path: str) -> bool:
     """A request that must prove it came from the application."""
     if method.upper() not in SAFE_METHODS:
@@ -166,7 +173,7 @@ class LocalOnlyMiddleware:
             return
 
         if guarded(scope["method"], scope.get("path", "")):
-            if headers.get(CLIENT_HEADER) != CLIENT_HEADER_VALUE:
+            if scope.get("path") != AGENT_DOOR and headers.get(CLIENT_HEADER) != CLIENT_HEADER_VALUE:
                 await _refuse(send, 403, FORBIDDEN_DETAIL)
                 return
             origin = headers.get("origin")

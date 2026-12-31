@@ -70,13 +70,14 @@ import { getSettings, type AppSettings, type ExamplesRestored } from "../api";
 import { LEAVE_QUESTION } from "../limitWords";
 import { LEAVE_QUESTION as LEAVE_NAMING } from "../naming/words";
 import type { OntologySummary } from "../types";
+import AgentsSettings from "./AgentsSettings";
 import LibrarySettings from "./LibrarySettings";
 import LimitsSettings from "./LimitsSettings";
 import NamingSettings from "./NamingSettings";
 import NetworkPanel from "./NetworkPanel";
 import { wrapTab } from "./useDialogTrap";
 
-export type SettingsTab = "network" | "library" | "limits" | "naming";
+export type SettingsTab = "network" | "library" | "limits" | "naming" | "agents";
 
 /** The tabs in their order (home-and-settings 5.4). */
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -84,6 +85,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "library", label: "Library" },
   { id: "limits", label: "Limits" },
   { id: "naming", label: "Naming" },
+  { id: "agents", label: "Agents" },
 ];
 
 interface Props {
@@ -133,7 +135,9 @@ export default function SettingsDialog({
   // Each visit to Network mounts its panel afresh, which reads the policy
   // and the activity again; the first visit is the opening one.
   const [networkVisit, setNetworkVisit] = useState(0);
+  const [agentsSeen, setAgentsSeen] = useState(initialTab === "agents");
   const select = (next: SettingsTab) => {
+    if (next === "agents") setAgentsSeen(true);
     if (next === "network" && tab !== "network") setNetworkVisit((n) => n + 1);
     setTab(next);
     tabRefs.current[next]?.focus();
@@ -301,6 +305,16 @@ export default function SettingsDialog({
             onDirtyChange={onNamingDirty}
             onCancel={onClose}
           />
+        </div>
+        {/* Mounted on its first visit and kept: it shows a key once, which a
+            look at another tab must not lose. */}
+        <div
+          id="settings-panel-agents"
+          role="tabpanel"
+          aria-labelledby="settings-tab-agents"
+          hidden={tab !== "agents"}
+        >
+          {agentsSeen && <AgentsSettings />}
         </div>
       </div>
     </>

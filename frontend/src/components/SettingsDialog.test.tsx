@@ -137,7 +137,7 @@ describe("Settings is a dialog (home-and-settings 5.4, AC-5)", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Settings" }));
   });
 
-  it("has Network, Library, Limits and Naming tabs in a tablist, and opens on Network", async () => {
+  it("has Network, Library, Limits, Naming and Agents tabs in a tablist, and opens on Network", async () => {
     await open();
     const list = screen.getByRole("tablist", { name: "Settings" });
     expect([...list.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
@@ -145,6 +145,7 @@ describe("Settings is a dialog (home-and-settings 5.4, AC-5)", () => {
       "Library",
       "Limits",
       "Naming",
+      "Agents",
     ]);
     expect(tab("Network").getAttribute("aria-selected")).toBe("true");
     expect(tab("Library").getAttribute("aria-selected")).toBe("false");
@@ -251,13 +252,15 @@ describe("the tablist (home-and-settings 5.7)", () => {
     fireEvent.keyDown(tab("Limits"), { key: "ArrowRight" });
     expect(document.activeElement).toBe(tab("Naming"));
     fireEvent.keyDown(tab("Naming"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(tab("Agents"));
+    fireEvent.keyDown(tab("Agents"), { key: "ArrowRight" });
     expect(document.activeElement).toBe(tab("Network"));
     fireEvent.keyDown(tab("Network"), { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(tab("Naming"));
-    fireEvent.keyDown(tab("Naming"), { key: "Home" });
+    expect(document.activeElement).toBe(tab("Agents"));
+    fireEvent.keyDown(tab("Agents"), { key: "Home" });
     expect(document.activeElement).toBe(tab("Network"));
     fireEvent.keyDown(tab("Network"), { key: "End" });
-    expect(document.activeElement).toBe(tab("Naming"));
+    expect(document.activeElement).toBe(tab("Agents"));
     expect(panel("Network").hidden).toBe(true);
   });
 

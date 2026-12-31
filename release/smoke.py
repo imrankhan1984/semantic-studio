@@ -294,6 +294,25 @@ def run(top: Path, python: str | None) -> list[tuple[str, str]]:
                 raise Failed(f"trust is {view.get('trust')!r}")
             return "trust: system"
 
+        def agent_bridge():
+            """An agent that starts programs (agent-access 5.4): the bundled
+            Python runs the bridge by its path, and a tool answers."""
+            made = call(port, "POST", "/api/agents", {"name": "Smoke"})
+            ask = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_ontologies"}})
+            done = subprocess.run(
+                [python or str(top / "python" / "python.exe"), "-B", str(top / "app" / "agent_bridge.py")], input=(ask + "\n").encode(), capture_output=True,
+                env={**env, "SEMANTIC_STUDIO_AGENT_KEY": made["key"]}, cwd=elsewhere, timeout=60,
+            )
+            if done.returncode != 0:
+                raise Failed(done.stderr.decode(errors="replace")[-300:])
+            answer = json.loads(done.stdout)
+            if "result" not in answer or answer["result"]["isError"]:
+                raise Failed(str(answer)[:300])
+            return "one tool answered"
+
+        # Steps 10 and 8 run before 7, so nothing they write is missed.
+        step(10, "an agent reaches it through the bridge", agent_bridge)
+
         # Step 8 runs before 7, so the folder is compared after the last request.
         step(8, "/api/network/connection answers trust 'system'", connection)
 
@@ -334,7 +353,7 @@ def main() -> int:
     print("\nSmoke test")
     for title, outcome in results:
         print(f"  {title}: {outcome}")
-    ok = len(results) == 9 and all(outcome.startswith("PASS") for _, outcome in results)
+    ok = len(results) == 10 and all(outcome.startswith("PASS") for _, outcome in results)
     print("All steps passed." if ok else "The smoke test failed.")
     return 0 if ok else 1
 
