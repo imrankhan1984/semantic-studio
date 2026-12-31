@@ -57,7 +57,7 @@ app writes into the real per-user ontology library.
 
 ```bash
 cd backend  && python -m pytest tests    # 2792 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2420 tests, vitest
+cd frontend && npm run test              # 2423 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
