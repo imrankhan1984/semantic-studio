@@ -35,8 +35,9 @@
 #     - python-<PYTHON_VERSION>-embed-amd64.zip from www.python.org.
 #
 # EXPECTED OUTPUT
-#     - The artifact SemanticStudio-<version>-windows-x64: the zip and its
-#       .sha256, kept 7 days; a red job on any failed build or smoke step.
+#     - Two artifacts kept 7 days, the zip and its .sha256, each stored as it
+#       is (archive: false): GitHub would otherwise put the zip in a zip of its
+#       own. A red job on any failed build or smoke step.
 #     - For a tag v* on main: a draft release carrying both. Never published.
 # ==============================================================================
 name: Release
@@ -135,12 +136,18 @@ jobs:
           Expand-Archive -Path (Join-Path $env:OUT_DIR "$env:RELEASE_NAME.zip") -DestinationPath $smoke
           python release/smoke.py (Join-Path $smoke $env:RELEASE_NAME)
 
-      - uses: actions/upload-artifact@v5
+      # Stored as they are: the download is the release's own zip, never a zip
+      # holding it. One file per step is what archive: false allows.
+      - uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.RELEASE_NAME }}
-          path: |
-            ${{ env.OUT_DIR }}/${{ env.RELEASE_NAME }}.zip
-            ${{ env.OUT_DIR }}/${{ env.RELEASE_NAME }}.zip.sha256
+          path: ${{ env.OUT_DIR }}/${{ env.RELEASE_NAME }}.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.OUT_DIR }}/${{ env.RELEASE_NAME }}.zip.sha256
+          archive: false
           retention-days: 7
           if-no-files-found: error
 
@@ -159,16 +166,18 @@ jobs:
         run: |
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "The tag $GITHUB_REF_NAME is not on main."; exit 1; }
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true
       - name: Draft the release (Imran publishes it)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           zip="SemanticStudio-$version-windows-x64.zip"
+          (cd dist && sha256sum -c "$zip.sha256")
           digest="$(cut -d' ' -f1 "dist/$zip.sha256")"
           {
             echo "Semantic Studio $version for Windows: unzip it anywhere and open *Start Semantic Studio*. Nothing is installed and no administrator rights are needed."

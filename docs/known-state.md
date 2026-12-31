@@ -2782,6 +2782,14 @@ EXPECTED OUTPUT
   `.pyc` stale. Smoke step 7 lists the folder before the start and after
   the last request; dropped `-B`, it reports `app/__pycache__`.
 
+  **No zip inside the release zip.** The first trial downloads held two:
+  GitHub puts an Actions artifact in a zip of its own, so the download held
+  the release zip, and python.org ships its standard library as
+  `python314.zip`. A person unzipping it could not tell which was the
+  application. `release/build.py` unpacks the standard library into
+  `python\stdlib` (the `._pth` names the folder), then refuses any file that
+  is a zip by content; the workflow uploads with `archive: false`.
+
   **The release workflow never publishes, it drafts.** A tag `v*` whose
   commit is on main gives a draft release with the zip and its SHA-256;
   Imran publishes it. Only the draft job holds `contents: write`.

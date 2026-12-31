@@ -120,20 +120,64 @@ def test_the_pth_lists_exactly_the_four_places():
     spec = importlib.util.spec_from_file_location("release_build", ROOT / "release" / "build.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
-    lines = build.pth_lines("python314.zip")
-    assert lines == ["python314.zip", ".", "lib", ".."]
+    lines = build.pth_lines()
+    assert lines == ["stdlib", ".", "lib", ".."]
     assert not any("import site" in line for line in lines)
 
 
 def test_the_artifact_is_kept_seven_days_and_the_smoke_test_runs():
     workflow = _workflow()
     steps = workflow["jobs"]["windows-zip"]["steps"]
-    upload = next(s for s in steps if "upload-artifact" in s.get("uses", ""))
-    assert upload["with"]["retention-days"] == 7
+    uploads = [s for s in steps if "upload-artifact" in s.get("uses", "")]
+    # One file each and stored as it is: GitHub's own wrapping would put the
+    # release zip inside another zip.
+    assert [s["with"]["path"].rsplit("}", 1)[1] for s in uploads] == [".zip", ".zip.sha256"]
+    assert all(s["with"]["archive"] is False for s in uploads)
+    assert all(s["with"]["retention-days"] == 7 for s in uploads)
+    download = next(s for s in workflow["jobs"]["draft"]["steps"] if "download-artifact" in s.get("uses", ""))
+    assert download["with"]["skip-decompress"] is True
+    upload = uploads[0]
     assert workflow["jobs"]["windows-zip"]["runs-on"] == "windows-latest"
     smoke = next(s for s in steps if s.get("name") == "Smoke test")
     assert '"smoke test"' in smoke["run"] and "release/smoke.py" in smoke["run"]
     assert steps.index(smoke) < steps.index(upload)
+
+
+def test_no_zip_inside_the_zip(tmp_path):
+    """python.org's standard library zip is unpacked and removed, and any
+    other archive stops the build, whatever its name says."""
+    import zipfile
+
+    import pytest
+
+    spec = importlib.util.spec_from_file_location("release_build", ROOT / "release" / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+
+    inner = tmp_path / "python314.zip"
+    with zipfile.ZipFile(inner, "w") as zf:
+        zf.writestr("os.pyc", b"code")
+        zf.writestr("json/__init__.pyc", b"code")
+    embed = tmp_path / "embed.zip"
+    with zipfile.ZipFile(embed, "w") as zf:
+        zf.write(inner, "python314.zip")
+        zf.writestr("python314._pth", "python314.zip\n.\n")
+        zf.writestr("python.exe", b"MZ")
+    top = tmp_path / "top"
+    build.unpack_python(embed, top / "python")
+    assert (top / "python" / "stdlib" / "json" / "__init__.pyc").exists()
+    assert (top / "python" / "python314._pth").read_text().split() == ["stdlib", ".", "lib", ".."]
+    build.refuse_nested_zips(top)
+
+    for name in ("app/data.zip", "python/lib/thing.whl"):
+        planted = top / name
+        planted.parent.mkdir(parents=True, exist_ok=True)
+        planted.write_bytes(inner.read_bytes())
+        with pytest.raises(SystemExit, match="a zip inside the release"):
+            build.refuse_nested_zips(top)
+        planted.unlink()
+    source = (ROOT / "release" / "build.py").read_text(encoding="utf-8")
+    assert source.index("    refuse_nested_zips(top)\n") < source.index("zipfile.ZIP_DEFLATED")
 
 
 def _smoke():
