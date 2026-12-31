@@ -318,7 +318,7 @@ describe("api client header (S-6)", () => {
     const expected = [
       ...Array(10).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(40).fill("POST"),
+      ...Array(41).fill("POST"),
       ...Array(9).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);
