@@ -987,6 +987,23 @@ export function keepAnswer(pid: string, question: string): Promise<Requirements>
   }).then((r) => handle<Requirements>(r));
 }
 
+/** The start of every address changed at once (project-addresses, D-151). */
+export interface AddressChange {
+  terms: number;
+  files: string[];
+  queries: number;
+  examples: { from: string; to: string }[];
+  unsaved?: boolean;
+}
+
+export function changeAddresses(pid: string, from: string, to: string, preview: boolean): Promise<AddressChange> {
+  return send(`/api/projects/${encodeURIComponent(pid)}/addresses`, {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ from, to, preview }),
+  }).then((r) => handle<AddressChange>(r));
+}
+
 /** What a project can start from (start-faster 5, D-150). */
 export interface Drafts {
   patterns: {

@@ -175,6 +175,7 @@ EXPECTED OUTPUT
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import io
 import json
@@ -232,6 +233,8 @@ SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
 VERSIONS_DIR = ".versions"
 # What the model is for and its questions (requirements 5.1, D-147).
 REQUIREMENTS = "requirements.json"
+OPENED = "recent-projects.json"
+OPENED_KEPT = 500
 # Texts an agent drafts from (start-faster 5.3, D-150).
 SOURCES_DIR = "sources"
 RESERVED = {"project.json", REQUIREMENTS, "queries", "data", ".draft", ".trash"}
@@ -1169,7 +1172,10 @@ class ProjectStore:
                 manifest = json.loads((path / MANIFEST).read_text(encoding="utf-8"))
                 found.append(self._summary(manifest, path.name, None, None))
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                continue  # a damaged folder is skipped, not fatal to the list
+                # Said, not skipped: a project that is on the disk and nowhere
+                # on Home looks lost.
+                if (path / MANIFEST).exists():
+                    found.append({**self._missing(path.name, {"folder": str(path)}), "unreadable": True})
         for pid, entry in self.registry().items():
             folder = folders.normal(entry["folder"])
             try:
@@ -1183,8 +1189,34 @@ class ProjectStore:
                 # as not found, with Locate and Remove from Home.
                 summary = self._missing(pid, entry)
             found.append(summary)
-        found.sort(key=lambda m: max(m["updatedAt"] or "", m.get("addedAt") or ""), reverse=True)
+        opened = self._opened()
+        for summary in found:
+            summary["openedAt"] = opened.get(summary["id"])
+        found.sort(key=lambda m: max(m["updatedAt"] or "", m.get("addedAt") or "", m["openedAt"] or ""), reverse=True)
         return found
+
+    # --- when each was last opened (home-recent 5.1) ----------------------------
+
+    def _opened(self) -> dict:
+        """project id -> when it was last opened, from a file of the app's
+        own beside the projects: this computer's fact, never the project's,
+        so it is in no manifest, no export and no Git history."""
+        try:
+            held = json.loads((self.dir.parent / OPENED).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {k: v for k, v in held.items() if isinstance(v, str)} if isinstance(held, dict) else {}
+
+    def note_opened(self, pid: str) -> None:
+        """Best effort: a disk that cannot take it never stops an open."""
+        path = self.dir.parent / OPENED
+        with self._lock, contextlib.suppress(OSError):
+            held = {**self._opened(), pid: _now()}
+            for old in sorted(held, key=held.get)[:-OPENED_KEPT]:
+                del held[old]
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(held, indent=2), encoding="utf-8")
+            _replace(tmp, path)
 
     # --- create ----------------------------------------------------------------
 
@@ -1482,6 +1514,9 @@ class ProjectStore:
         the registry entry written, under a new id (5.1 item 4). The project
         is not opened; its first open runs the folder index as any does."""
         folder = self._project_folder(raw)
+        if folders.key(folder.parent) == folders.key(folders.own_projects()) and PROJECT_ID.fullmatch(folder.name):
+            # One of the app's own: on Home under its folder's name already.
+            raise AlreadyOnHome("This project is already on Home.", folder.name)
         manifest = self._read_foreign_manifest(folder)
         with self._lock:
             registry = self.registry()

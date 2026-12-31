@@ -10,7 +10,8 @@ SUMMARY
     reference ontologies, each group in its fixed order.
 
 BASIC IDEA
-    A project is dated by its last change (`updatedAt`), a file by when it
+    A project is dated by when it was last opened or changed, whichever is
+    later, a file by when it
     was added (`addedAt`), and the two are compared as one list, because to
     the person they are one body of work. An entry with no date (a file
     stored before `addedAt` was kept) sorts after the dated ones rather than
@@ -100,7 +101,7 @@ export function libraryEntries(
   const own: { entry: LibraryEntry; at: number }[] = [
     ...projects.map((project) => ({
       entry: { kind: "project" as const, id: project.id, name: project.name, project },
-      at: time(project.updatedAt),
+      at: Math.max(time(project.updatedAt), time(project.openedAt ?? undefined)),
     })),
     ...ontologies
       .filter((o) => !isExample(o))

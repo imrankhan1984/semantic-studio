@@ -755,3 +755,23 @@ def test_budget_open_registered_ratio(home, own_data):
     median = {pid: sorted(t)[2] for pid, t in times.items()}
     ratio = median[registered] / median[default]
     assert ratio <= 1.2, f"registered {median[registered]:.1f} ms, default {median[default]:.1f} ms: {ratio:.2f}x"
+
+
+def test_one_of_the_apps_own_is_opened_under_its_id_and_the_list_says_when(monkeypatch):
+    pid = client.post("/api/projects", json={"name": "Mine", "template": "small"}).json()["id"]
+    folder = project_store.folder(pid)
+    answer = client.post("/api/projects/locations", json={"folder": str(folder)})
+    assert answer.status_code == 409 and answer.json()["detail"]["id"] == pid
+    before = {p["id"]: p for p in client.get("/api/projects").json()}[pid]
+    assert before["openedAt"] is None
+    client.post(f"/api/projects/{pid}/open")
+    listed = client.get("/api/projects").json()
+    assert listed[0]["id"] == pid and listed[0]["openedAt"]
+    client.post(f"/api/projects/{pid}/close", json={"discard": True})
+    # A project whose project.json is damaged is said, never left out.
+    (folder / "project.json").write_text("{")
+    found = {p["id"]: p for p in client.get("/api/projects").json()}[pid]
+    assert found["unreadable"] and found["folder"] == str(folder)
+    client.delete(f"/api/projects/{pid}")
+    import shutil
+    shutil.rmtree(folder, ignore_errors=True)

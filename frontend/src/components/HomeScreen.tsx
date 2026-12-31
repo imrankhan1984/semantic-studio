@@ -88,7 +88,7 @@ EXPECTED OUTPUT
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { downloadDocumentation } from "../api";
 import { triggerDownload } from "../download";
-import { libraryEntries } from "../home/libraryOrder";
+import { isExample, libraryEntries, type LibraryEntry } from "../home/libraryOrder";
 import { dismissTour, offersTour, tourDismissed } from "../tour/steps";
 import { TourOffer } from "./GuidedTour";
 import LibraryHits, { foundSentence, useLibrarySearch } from "./LibraryHits";
@@ -149,6 +149,32 @@ interface Props {
   onOpenTerm?: (group: LibraryGroup, iri: string) => void;
   /** Start the guided tour, offered here to somebody new (L-3). */
   onStartTour?: () => void;
+}
+
+type GroupId = "examples" | "projects" | "files";
+type Folds = Partial<Record<GroupId, boolean>>;
+const GROUPS: readonly { id: GroupId; name: string }[] = [
+  { id: "examples", name: "Examples and references" },
+  { id: "projects", name: "Recent projects" },
+  { id: "files", name: "Your files" },
+];
+const FOLDS_KEY = "semantic-studio-home-folds";
+/** Rows before *Show all*: about a screen of them. */
+const RECENT_SHOWN = 8;
+
+function groupOf(entry: LibraryEntry): GroupId {
+  if (entry.kind === "project") return "projects";
+  return isExample(entry.ontology) ? "examples" : "files";
+}
+
+function readFolds(): Folds {
+  try {
+    const held: unknown = JSON.parse(localStorage.getItem(FOLDS_KEY) ?? "{}");
+    if (typeof held !== "object" || held === null) return {};
+    return Object.fromEntries(Object.entries(held).filter(([, v]) => typeof v === "boolean")) as Folds;
+  } catch {
+    return {};
+  }
 }
 
 /** What Tab may land on inside the confirmation dialog. Same selector as
@@ -417,6 +443,29 @@ export default function HomeScreen({
     [entries, needle],
   );
 
+  // The examples stay on top and fold away once there is work of one's own,
+  // the projects under them, last opened first, then the files (home-recent
+  // 5.2). What a person folds or opens is remembered.
+  const hasOwn = entries.some((e) => groupOf(e) !== "examples");
+  const [folds, setFolds] = useState<Folds>(readFolds);
+  const [allProjects, setAllProjects] = useState(false);
+  const isOpen = (id: GroupId) => folds[id] ?? (id !== "examples" || !hasOwn);
+  const toggleGroup = (id: GroupId, open: boolean) => {
+    const next = { ...folds, [id]: open };
+    setFolds(next);
+    try {
+      localStorage.setItem(FOLDS_KEY, JSON.stringify(next));
+    } catch {
+      // Not kept past this visit; nothing else is lost.
+    }
+  };
+  const groups = GROUPS.map((group) => ({ ...group, entries: matching.filter((e) => groupOf(e) === group.id) })).filter(
+    (group) => group.entries.length > 0,
+  );
+  // Where the keyboard starts: the project used last, else the first card
+  // that is in sight.
+  const startId = (groups.find((g) => g.id === "projects" && isOpen("projects")) ?? groups.find((g) => isOpen(g.id)))?.entries[0]?.id;
+
   // Read once a visit: a finished tour or Not now ends the offer for good.
   const [tourSeen, setTourSeen] = useState(tourDismissed);
   const tourOffered =
@@ -570,41 +619,75 @@ export default function HomeScreen({
             // said below, by its own section.
             <p className="start-empty">No project or ontology is called “{query.trim()}”.</p>
           ) : (
-            <div className="onto-grid" ref={gridRef}>
-              {matching.map((entry, i) =>
-                entry.kind === "project" && projects ? (
-                  <ProjectCard
-                    key={entry.id}
-                    project={entry.project}
-                    busy={projectBusyId === entry.id}
-                    disabled={projectBusyId !== null}
-                    openRef={i === 0 ? firstControl : undefined}
-                    onOpen={projects.onOpen}
-                    onRename={projects.onRename}
-                    onChangeKind={projects.onChangeKind}
-                    onDuplicate={projects.onDuplicate}
-                    onExport={projects.onExport}
-                    onDelete={projects.onDelete}
-                    onRemoveFromHome={projects.onRemoveFromHome}
-                    onLocate={projects.onLocate}
-                  />
-                ) : entry.kind === "ontology" ? (
-                  <OntologyCard
-                    key={entry.id}
-                    summary={entry.ontology}
-                    theme={theme}
-                    busy={busy}
-                    working={workingId === entry.id}
-                    firstVerbRef={i === 0 ? firstControl : undefined}
-                    onOpen={onOpen}
-                    onEnterMode={onEnterMode}
-                    onViewSource={onViewSource}
-                    onDownloadDocs={requestDocs}
-                    onRemove={onRemove}
-                    onStartProject={onStartProject}
-                  />
-                ) : null,
-              )}
+            <div ref={gridRef}>
+              {groups.map((group) => {
+                const open = needle !== "" || isOpen(group.id);
+                const shown = group.id === "projects" && !allProjects && !needle ? group.entries.slice(0, RECENT_SHOWN) : group.entries;
+                return (
+                  <section key={group.id} className="home-group" aria-labelledby={`home-group-${group.id}`}>
+                    <h3 className="home-group-heading">
+                      <button
+                        type="button"
+                        id={`home-group-${group.id}`}
+                        className="home-group-toggle"
+                        aria-expanded={open}
+                        aria-controls={`home-group-${group.id}-list`}
+                        // While searching, everything that matches is shown.
+                        aria-disabled={needle !== ""}
+                        onClick={() => needle === "" && toggleGroup(group.id, !open)}
+                      >
+                        <span aria-hidden="true">{open ? "▾" : "▸"}</span> {group.name} ({group.entries.length.toLocaleString()})
+                      </button>
+                    </h3>
+                    <div
+                      id={`home-group-${group.id}-list`}
+                      hidden={!open}
+                      className={group.id === "projects" ? "home-rows" : "onto-grid"}
+                    >
+                      {shown.map((entry) =>
+                        entry.kind === "project" && projects ? (
+                          <ProjectCard
+                            key={entry.id}
+                            project={entry.project}
+                            layout="row"
+                            busy={projectBusyId === entry.id}
+                            disabled={projectBusyId !== null}
+                            openRef={entry.id === startId ? firstControl : undefined}
+                            onOpen={projects.onOpen}
+                            onRename={projects.onRename}
+                            onChangeKind={projects.onChangeKind}
+                            onDuplicate={projects.onDuplicate}
+                            onExport={projects.onExport}
+                            onDelete={projects.onDelete}
+                            onRemoveFromHome={projects.onRemoveFromHome}
+                            onLocate={projects.onLocate}
+                          />
+                        ) : entry.kind === "ontology" ? (
+                          <OntologyCard
+                            key={entry.id}
+                            summary={entry.ontology}
+                            theme={theme}
+                            busy={busy}
+                            working={workingId === entry.id}
+                            firstVerbRef={entry.id === startId ? firstControl : undefined}
+                            onOpen={onOpen}
+                            onEnterMode={onEnterMode}
+                            onViewSource={onViewSource}
+                            onDownloadDocs={requestDocs}
+                            onRemove={onRemove}
+                            onStartProject={onStartProject}
+                          />
+                        ) : null,
+                      )}
+                      {shown.length < group.entries.length && (
+                        <button type="button" className="ghost home-show-all" onClick={() => setAllProjects(true)}>
+                          Show all {group.entries.length.toLocaleString()} projects
+                        </button>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           )}
           {!listsLoading && entries.length > 0 && onOpenTerm && (

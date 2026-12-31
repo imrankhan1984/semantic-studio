@@ -112,6 +112,8 @@ SYSTEM = "That is one of your computer's own folders. Choose a folder of your ow
 APP_DATA = "That folder belongs to Semantic Studio itself. Choose a folder of your own."
 OTHER_USER = "That folder belongs to another person on this computer."
 DRIVE_ROOT = "Choose a folder on this drive, not the whole drive."
+OWN_PROJECTS = "Studio projects"
+PICK_PROJECT = "Choose a project from the list."
 NO_PROJECT = "This folder holds no project.json. Open the folder of a project."
 
 
@@ -308,8 +310,23 @@ def users_dir() -> Optional[Path]:
     return _long_name(home().parent)
 
 
-def refusal(path: Path) -> Optional[str]:
+def own_projects() -> Path:
+    """Where projects go when no folder is chosen. It lies in a folder every
+    file manager hides (AppData), so it is one of the places of *Open project
+    folder…*: the one part of the data folder a person has a reason to see."""
+    return _long_name(data_dir() / "projects")
+
+
+def in_own_projects(path: Path) -> bool:
+    """The projects folder or one project in it, and nothing deeper."""
+    root = key(own_projects())
+    return key(path) == root or key(path.parent) == root
+
+
+def refusal(path: Path, mode: str = "create") -> Optional[str]:
     """Why a folder may be neither listed nor chosen, or None."""
+    if mode == "open" and in_own_projects(path):
+        return None
     _anchor, names = _segments(str(path))
     if any(n.casefold() in REFUSED_NAMES for n in names):
         return SYSTEM
@@ -428,10 +445,12 @@ def held_below(path: Path) -> Optional[Path]:
 def choose_reason(path: Path, mode: str) -> Optional[str]:
     """Why an already canonical, listable folder cannot be chosen in this
     mode, or None: create (New project's parent) or open (a project)."""
-    reason = refusal(path)
+    reason = refusal(path, mode)
     if reason is not None:
         return reason
     if mode == "open":
+        if key(path) == key(own_projects()):
+            return PICK_PROJECT
         if not has_manifest(path):
             return NO_PROJECT
         outer = enclosing(path, include_self=False)
@@ -474,11 +493,21 @@ def _parts(path: Path) -> list[dict]:
     return out
 
 
-def places() -> list[dict]:
-    """Home folder, Desktop and Documents when they exist, and each drive
+def _own_parts(path: Path) -> list[dict]:
+    root = own_projects()
+    out = [{"name": OWN_PROJECTS, "path": str(root)}]
+    if key(path) != key(root):
+        out.append({"name": project_name(path), "path": str(path)})
+    return out
+
+
+def places(mode: str = "create") -> list[dict]:
+    """The app's own projects when opening one, Home folder, Desktop and Documents when they exist, and each drive
     on Windows (/ elsewhere)."""
     out = []
     here = home()
+    if mode == "open" and own_projects().is_dir():
+        out.append({"name": OWN_PROJECTS, "path": str(own_projects())})
     for name, folder in (("Home folder", here), ("Desktop", here / "Desktop"), ("Documents", here / "Documents")):
         try:
             if folder.is_dir() and not _is_link(folder) and refusal(folder) is None:
@@ -503,11 +532,12 @@ def listing(raw: Optional[str], filter_text: str = "", mode: str = "create") -> 
     parent, the places, at most LISTING_MAX subfolders sorted by name with
     the true total, and whether it can be chosen in this mode."""
     path = canonical(raw) if raw else canonical(str(home()))
-    reason = refusal(path)
+    reason = refusal(path, mode)
     if reason is not None:
         raise FolderRefused(reason)
+    own = mode == "open" and key(path) == key(own_projects())
     needle = (filter_text or "").casefold()
-    found: list[tuple[str, Path]] = []
+    found: list[tuple[str, Path, str]] = []
     try:
         entries = list(os.scandir(path))
     except PermissionError as exc:
@@ -519,7 +549,7 @@ def listing(raw: Optional[str], filter_text: str = "", mode: str = "create") -> 
         name = entry.name
         if name.startswith(".") or CONTROL.search(name):
             continue
-        if needle and not name.casefold().startswith(needle):
+        if needle and not own and not name.casefold().startswith(needle):
             continue
         try:
             if entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
@@ -534,16 +564,24 @@ def listing(raw: Optional[str], filter_text: str = "", mode: str = "create") -> 
         child = Path(entry.path)
         if refused(child):
             continue
-        found.append((name.casefold(), child))
+        if own:
+            # prj-e9857948fff3 tells nobody which project it is.
+            if not has_manifest(child):
+                continue
+            name = project_name(child)
+            if needle and needle not in name.casefold():
+                continue
+        found.append((name.casefold(), child, name))
     found.sort(key=lambda item: (item[0], str(item[1])))
     shown = found[:LISTING_MAX]
     reason = choose_reason(path, mode)
     return {
         "path": str(path),
-        "parts": _parts(path),
-        "parent": None if is_root(path) else str(path.parent),
-        "places": places(),
-        "folders": [{"name": child.name, "path": str(child), "project": has_manifest(child)} for _k, child in shown],
+        # Above the app's own projects is nothing a person may open.
+        "parts": _own_parts(path) if mode == "open" and in_own_projects(path) else _parts(path),
+        "parent": None if is_root(path) or own else str(path.parent),
+        "places": places(mode),
+        "folders": [{"name": name, "path": str(child), "project": own or has_manifest(child)} for _k, child, name in shown],
         "total": len(found),
         "truncated": len(found) > len(shown),
         "project": has_manifest(path),

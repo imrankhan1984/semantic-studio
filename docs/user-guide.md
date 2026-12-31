@@ -70,6 +70,9 @@ What Semantic Studio does, page by page. To install it, see the README.
   quote the studio checks. You decide on each, as on any proposal.
 - **Table** (**View**, **Table**): write the names and definitions of many terms in
   one place, in each of the project's languages.
+- **Change addresses** (⋯ in the project's header): move a whole project from
+  `http://example.org/` to its real address. You see what changes first; links,
+  saved queries, locks and imported data follow, and Undo takes it back.
 - **Merge two terms** (*Merge … into*, at the end of a term's form): everything
   that names one names the other, and the old name becomes another name.
 - **Say what the model must answer** (**View**, **Requirements**, in a project):

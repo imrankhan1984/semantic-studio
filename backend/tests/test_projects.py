@@ -221,7 +221,9 @@ def test_listing_opens_no_turtle_file(monkeypatch):
     listed = client.get("/api/projects").json()
     assert len(listed) >= 3
     assert opened, "the spy saw nothing, so it proves nothing"
-    assert all(path.endswith("project.json") for path in opened), opened
+    # And the one file of when each was last opened (home-recent 5.1).
+    assert all(path.endswith(("project.json", "recent-projects.json")) for path in opened), opened
+    assert sum(path.endswith("recent-projects.json") for path in opened) <= 2  # one read, seen by both spies
 
 
 # --- AC-4: rename, duplicate, delete, export ------------------------------------------

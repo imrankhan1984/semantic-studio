@@ -356,7 +356,7 @@ describe("ProjectHeader, found in code review", () => {
     expect(handlers.onTurtle).toHaveBeenCalledTimes(1);
   });
 
-  it("the ⋯ menu: Language, Add shapes.ttl, Save a copy, Show canvas and Close project, by keyboard", async () => {
+  it("the ⋯ menu: Language, Add shapes.ttl, Change addresses, Save a copy, Show canvas and Close project, by keyboard", async () => {
     await renderHeader();
     const more = screen.getByRole("button", { name: "More project actions" });
     expect(more.getAttribute("aria-haspopup")).toBe("menu");
@@ -371,6 +371,7 @@ describe("ProjectHeader, found in code review", () => {
       "Language: en…",
       "Description…",
       "Add shapes.ttl",
+      "Change addresses…",
       "Save a copy",
       "✓Show canvas",
       "Close project",

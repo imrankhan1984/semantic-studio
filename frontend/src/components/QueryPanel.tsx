@@ -74,7 +74,7 @@ EXPECTED OUTPUT
 ================================================================================
 */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   deleteSavedQuery,
   getEmbeddedQueries,
@@ -117,6 +117,27 @@ import QueryTogether from "./QueryTogether";
 import ResultsTable from "./ResultsTable";
 import SparqlEditor from "./SparqlEditor";
 import SparqlPreview from "./SparqlPreview";
+
+type QueryTab = "build" | "results" | "saved";
+const QUERY_TABS: readonly QueryTab[] = ["build", "results", "saved"];
+
+/** How many answers, as a tab or a line says it. */
+function countWords(results: SparqlResults): string {
+  if (results.answer !== undefined) return results.answer ? "yes" : "no";
+  return `${results.rowCount.toLocaleString()}${results.truncated ? "+" : ""}`;
+}
+
+function tabWords(name: QueryTab, results: SparqlResults | null, preview: boolean, saved: number): string {
+  if (name === "build") return "Build";
+  if (name === "saved") return saved ? `Saved (${saved.toLocaleString()})` : "Saved";
+  return results ? `Results (${countWords(results)}${preview ? ", preview" : ""})` : "Results";
+}
+
+/** The Build tab's one line about the live preview. */
+function previewWords(results: SparqlResults): string {
+  if (results.rowCount === 0) return "This finds nothing yet.";
+  return `Live preview: ${countWords(results)} ${results.rowCount === 1 ? "row" : "rows"}.`;
+}
 
 interface Props {
   ontologyId: string | null;
@@ -334,11 +355,18 @@ export default function QueryPanel({
   // clearing, so a slow starter's answer never lands over a newer preview,
   // a preview never over Execute, and nothing lands after the ontology
   // changed or this panel went.
+  const [tab, setTab] = useState<QueryTab>("build");
+  const tabRefs = useRef<Partial<Record<QueryTab, HTMLButtonElement | null>>>({});
+  const tabId = useId();
   const onResultsRef = useRef(onResults);
   onResultsRef.current = onResults;
   const latest = useRef(0);
   const show = useCallback((next: SparqlResults | null, explicit: boolean) => {
     if (next === null) latest.current += 1;
+    // An answer somebody asked for is brought to them; a preview is only
+    // counted on its tab, or building would jump away at every pick
+    // (query-results 5.2).
+    if (next && explicit) setTab("results");
     setResults(next);
     onResultsRef.current?.(next, explicit);
   }, []);
@@ -351,7 +379,12 @@ export default function QueryPanel({
   // a fresh identity here would re-render the table on every App render, which
   // is exactly what the memo is there to stop while a graph expansion is in
   // flight underneath it.
-  const clearResults = useCallback(() => show(null, false), [show]);
+  const clearResults = useCallback(() => {
+    show(null, false);
+    setTab("build");
+    // The button that was pressed goes with the table.
+    requestAnimationFrame(() => tabRefs.current.build?.focus());
+  }, [show]);
   // Leaving Query takes the results with this panel, so the rings go too.
   useEffect(
     () => () => {
@@ -417,6 +450,17 @@ export default function QueryPanel({
   );
 
   const scope = queryScopeText(includeImports, importsCount);
+
+  const onTabKey = (event: React.KeyboardEvent) => {
+    const at = QUERY_TABS.indexOf(tab);
+    const to =
+      event.key === "ArrowRight" ? at + 1 : event.key === "ArrowLeft" ? at - 1 : event.key === "Home" ? 0 : event.key === "End" ? -1 : null;
+    if (to === null) return;
+    event.preventDefault();
+    const next = QUERY_TABS[(to + QUERY_TABS.length) % QUERY_TABS.length];
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  };
 
   // Every run of this panel, over the ontologies chosen to go together.
   const ask = useCallback(
@@ -640,6 +684,8 @@ export default function QueryPanel({
   };
 
   const openSaved = (entry: SavedQuery) => {
+    // A visual query's steps are on Build; a text one is in the editor above.
+    if (entry.mode !== "text") setTab("build");
     if (inText && !mayDiscard()) return;
     if (entry.mode === "text") {
       startText(entry.sparql, {
@@ -747,7 +793,7 @@ export default function QueryPanel({
         {menu}
       </div>
 
-      {state.steps.length === 0 && !loadingSchema && (
+      {state.steps.length === 0 && !loadingSchema && !(inText && questions?.length) && (
         <QueryStart
           schema={schema}
           theme={theme}
@@ -798,7 +844,7 @@ export default function QueryPanel({
           while everything below scrolls under it. The opaque background in
           .query-pinned is load-bearing: without one, the table shows
           through. */}
-      <div className={editorShown ? "query-pinned editing" : "query-pinned"}>
+      <div className={`query-pinned${editorShown ? " editing" : ""}${tab === "results" ? " reading" : ""}`}>
         {/* The builder's own controls step aside while the editor is open,
             which has its own row: they describe the visual query, and a
             toggle that silently did nothing to a text query would mislead. */}
@@ -962,10 +1008,55 @@ export default function QueryPanel({
         )}
       </div>
 
-      {/* The builder under the query, and the results under the builder:
-          an Auto preview lands after each pick, and above the builder it
-          would push the next steps below the fold mid-build (Section 15,
-          question 2). */}
+      {/* With the editor open its errors are shown above it, where the text
+          that caused them is. Above the tabs, so it is in sight whichever
+          is open. */}
+      {!editorShown && error && <p className="detail-error" role="alert">{error}</p>}
+
+      {/* Three tabs under the pinned query (query-results 5.1): the results
+          used to come after the builder, below the panel's bottom at 720
+          px, with nothing to say they were there. Each stays mounted, so
+          nothing typed or scrolled is lost by looking at another. */}
+      <div className="side-tabs query-tabs" role="tablist" aria-label="Query" onKeyDown={onTabKey}>
+        {QUERY_TABS.map((name) => (
+          <button
+            key={name}
+            ref={(el) => {
+              tabRefs.current[name] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`${tabId}-${name}`}
+            aria-selected={tab === name}
+            aria-controls={`${tabId}-${name}-panel`}
+            tabIndex={tab === name ? 0 : -1}
+            className={tab === name ? "side-tab active" : "side-tab"}
+            onClick={() => setTab(name)}
+          >
+            {tabWords(name, results, isPreview, saved.length + embeddedCount)}
+          </button>
+        ))}
+      </div>
+      <div
+        role="tabpanel"
+        id={`${tabId}-build-panel`}
+        aria-labelledby={`${tabId}-build`}
+        hidden={tab !== "build"}
+        className="query-tabpanel"
+      >
+      {/* A question opens as text, so asking the next one stays possible
+          while the last one's text is open (query-results 5.4). */}
+      {inText && !!questions?.length && !loadingSchema && (
+        <QueryStart
+          schema={schema}
+          theme={theme}
+          onUseStarter={runStarter}
+          questions={questions}
+          onAskQuestion={askQuestion}
+          onPickClass={addClass}
+          questionsOnly
+        />
+      )}
       {inText ? (
         <fieldset className="builder-dimmed" disabled>
           <legend className="builder-dimmed-label">Not in use while editing text</legend>
@@ -981,9 +1072,30 @@ export default function QueryPanel({
         </p>
       )}
 
-      {/* With the editor open its errors are shown above it, where the text
-          that caused them is. */}
-      {!editorShown && error && <p className="detail-error">{error}</p>}
+      {results && isPreview && (
+        <p className="query-hint" role="status">
+          {previewWords(results)}{" "}
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setTab("results");
+              tabRefs.current.results?.focus();
+            }}
+          >
+            See them
+          </button>
+        </p>
+      )}
+      </div>
+      <div
+        role="tabpanel"
+        id={`${tabId}-results-panel`}
+        aria-labelledby={`${tabId}-results`}
+        hidden={tab !== "results"}
+        className="query-tabpanel query-results"
+      >
+      {!results && <p className="query-hint">{running ? "Running…" : "No results yet. Press Execute to run the query."}</p>}
       {results && (
         <>
           {isPreview && (
@@ -1004,6 +1116,17 @@ export default function QueryPanel({
         </>
       )}
 
+      </div>
+      <div
+        role="tabpanel"
+        id={`${tabId}-saved-panel`}
+        aria-labelledby={`${tabId}-saved`}
+        hidden={tab !== "saved"}
+        className="query-tabpanel"
+      >
+      {saved.length === 0 && embeddedCount === 0 && (
+        <p className="query-hint">No saved queries yet. Save one with Save, above.</p>
+      )}
       {saved.length > 0 && (
         <section className="saved-queries">
           <h3>Saved queries</h3>
@@ -1084,6 +1207,7 @@ export default function QueryPanel({
           )}
         </section>
       )}
+      </div>
     </aside>
   );
 }

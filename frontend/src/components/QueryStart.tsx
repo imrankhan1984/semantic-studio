@@ -50,6 +50,8 @@ interface Props {
   onUseStarter: (state: QueryState, title: string) => void;
   onPickClass: (iri: string, label: string) => void;
   questions?: ExampleQuestion[];
+  /** The questions without what builds a query: text is being edited. */
+  questionsOnly?: boolean;
   onAskQuestion?: (question: ExampleQuestion) => void;
 }
 
@@ -65,9 +67,10 @@ export default function QueryStart({
   onPickClass,
   questions = [],
   onAskQuestion,
+  questionsOnly = false,
 }: Props) {
-  const starters = useMemo(() => buildStarters(schema), [schema]);
-  const classes = useMemo(() => entryPoints(schema), [schema]);
+  const starters = useMemo(() => (questionsOnly ? [] : buildStarters(schema)), [schema, questionsOnly]);
+  const classes = useMemo(() => (questionsOnly ? [] : entryPoints(schema)), [schema, questionsOnly]);
 
   if (!schema) return null;
 

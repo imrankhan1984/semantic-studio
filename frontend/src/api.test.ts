@@ -240,6 +240,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setAgentProject: () => api.setAgentProject("prj-1", "read"),
   getAgents: () => api.getAgents(),
   reviewProject: () => api.reviewProject("prj-1", false),
+  changeAddresses: () => api.changeAddresses("prj-1", "http://a/", "http://b/", true),
   getDrafts: () => api.getDrafts("prj-1"),
   draftFromPattern: () => api.draftFromPattern("prj-1", "part", {}),
   draftFromTable: () => api.draftFromTable("prj-1", new File(["a"], "a.csv"), "A"),
@@ -352,11 +353,12 @@ describe("api client header (S-6)", () => {
     // an agent's proposal three POSTs (check, accept, refuse) and a lock one
     // PUT (agent-proposals 8); the requirements a PUT and two POSTs (ask,
     // keep an answer); versions three POSTs (keep, release, restore) and a
-    // DELETE; starting faster three POSTs, a DELETE and a PUT (a cell).
+    // DELETE; starting faster three POSTs, a DELETE and a PUT (a cell);
+    // a project's addresses changed, a POST.
     const expected = [
       ...Array(13).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(53).fill("POST"),
+      ...Array(54).fill("POST"),
       ...Array(15).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);
