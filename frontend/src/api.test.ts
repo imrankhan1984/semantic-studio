@@ -233,6 +233,12 @@ const CALLS: Record<string, () => Promise<unknown>> = {
     api.putLayout("prj-1", "model", { version: 1, generation: 0, positions: {}, shown: null, viewport: null }),
   // design-checks 5.8: a read-aloud tick, the manifest only.
   putReadAloud: () => api.putReadAloud("prj-1", "a|subClassOf|b", true),
+  connectAgent: () => api.connectAgent("Claude"),
+  disconnectAgent: () => api.disconnectAgent("a1"),
+  setAgentsEnabled: () => api.setAgentsEnabled(true),
+  setAgentLibrary: () => api.setAgentLibrary(true),
+  setAgentProject: () => api.setAgentProject("prj-1", "read"),
+  getAgents: () => api.getAgents(),
   reviewProject: () => api.reviewProject("prj-1", false),
   putSetAside: () => api.putSetAside("prj-1", "DC-04", "http://example.org/x", "why"),
   // csv-data-import: the wizard and the snapshot list.
@@ -316,10 +322,10 @@ describe("api client header (S-6)", () => {
     // folder), a PATCH (Locate…) and a DELETE (Remove from Home); a pinned
     // dependency one POST (Take the current version, projects-anywhere 5.9).
     const expected = [
-      ...Array(10).fill("DELETE"),
+      ...Array(11).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(41).fill("POST"),
-      ...Array(9).fill("PUT"),
+      ...Array(42).fill("POST"),
+      ...Array(12).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);
     for (const request of mutating) {

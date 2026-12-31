@@ -75,6 +75,7 @@ from fastapi.staticfiles import StaticFiles
 from .local_guard import LocalOnlyMiddleware
 from .network_broker import ApprovalRequired, GrantScopeMiddleware, HostBlocked, Offline
 from . import checks, library_examples, network_broker, settings, tabular
+from .routers import agents as agents_router
 from .routers import checks as checks_router
 from .routers import folders as folders_router
 from .routers import library as library_router
@@ -258,6 +259,7 @@ app.include_router(settings_router.router)
 app.include_router(checks_router.router)
 app.include_router(folders_router.router)
 app.include_router(library_router.router)
+app.include_router(agents_router.router)
 
 
 # The broker's three policy decisions, mapped once for every route. They can

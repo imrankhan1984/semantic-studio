@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2687 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2409 tests, vitest
+cd backend  && python -m pytest tests    # 2714 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2413 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -266,6 +266,13 @@ backend/app/
                      standard-vocabulary list, ss:own and ss:term, the runner,
                      the sentences, the measures and the level; the hints,
                      the review aids (read aloud, definitions, questions)
+  agent_access.py    Which AI agents may use the app and what of it (D-145): each
+                     agent's key kept as its SHA-256, the projects and the
+                     library opened to agents, what they did lately
+  agent_tools.py     The agents' ten tools, all reading, and the four ready-made
+                     tasks; every answer with file text marks it as data
+  agent_bridge.py    For agents that only start programs: stdin to /mcp on
+                     127.0.0.1; standard library only, imports nothing of app
   review.py          Review my model (D-144): the reasoner, the questions, the
                      design checks and the shapes run in turn, four verdicts
                      and what to fix first; checks_report, the Checks route's
@@ -333,6 +340,7 @@ frontend/src/
                      table both sides test), the tree's order and words
                      (tree.ts), and the tab strip's rows and the remembered
                      tabs (tabs.ts, D-132)
+  agentWords.ts      Settings → Agents' words, the privacy sentence first (D-145)
   connectionWords.ts Settings → Network's Connection words: the system proxy,
                      the trust, the file, and what a Save sends (D-123)
   referenceWords.ts  The Turtle editor's line for a reference term it does
@@ -348,7 +356,7 @@ release/             The Windows release: the start file, README.txt,
                      THIRD-PARTY.txt, build.py and smoke.py (D-119)
 
 docs/known-state.md  Why each load-bearing rule below exists; beside it,
-                     user-guide.md, settings-and-data.md and development.md
+                     agents.md, user-guide.md, settings-and-data.md and development.md
                      hold what the short README links to
 ```
 
@@ -608,6 +616,14 @@ leaves one behind.
 - A read-aloud tick writes the manifest only, through `projects.edit_manifest`: no revision, no dirty flag, no undo step (AC-14); the route matches the project before it reads its 16 KB body. [Design checks, Stage B]
 - A saved query run as a competency question never holds SERVICE (`sparql_exec.asks_a_service`): the report runs on this computer. [Design checks, Stage B]
 - A check's *open* scrolls the nearest scrolling ancestor, never `scrollIntoView`, which took the whole app off its header. [Design checks, Stage B]
+
+**AI agents**
+- `/mcp` is past `local_guard`'s client-header rule and nothing else is: Host and Origin still hold there, and the agent's key stands in the header's place, asked before the body is read (D-145). [Agent door]
+- What is closed to agents answers in the same words as what does not exist; a new tool finds its ontology through `_find` or `_project`. [Agent door]
+- No agent tool opens the network or changes a model: `SERVICE` is refused, and approvals stay a person's. [Agent door]
+- The protocol is written in `routers/agents.py`; its judge is the official client in `test_agent_access.py`, a development dependency only, in both versions. [Agent door]
+- A tool's answer that carries text from a file carries `NOTE`, and is capped with what was left out said. [Agent door]
+- An answer's words are for a person as well: a refusal says what to do next. [Agent door]
 
 **Review my model**
 - No sentence says a model *is* consistent: the best verdict is *No contradiction found.*, with its note beside it, and nothing to look at is *Not yet*, never a pass. [Review my model]

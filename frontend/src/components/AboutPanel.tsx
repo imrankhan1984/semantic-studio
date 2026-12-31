@@ -56,7 +56,8 @@ import { linkTarget } from "../links";
  * the four network and resource specifications and their tests. Its second
  * sentence was rewritten by external-access Stage 1, in the commit that made it
  * true: every outbound connection now goes through the network broker, which
- * asks first, and a source scan keeps it the only way out. If any future
+ * asks first, and a source scan keeps it the only way out. The third came with
+ * the agent door (agent-access, D-145), which sends nothing itself. If any future
  * feature ever sends ontology content anywhere, these two sentences must change
  * in the same commit — see about-panel.md Section 15, which names the two
  * backlog items that would engage it.
@@ -72,7 +73,8 @@ export const ABOUT = {
   warranty: 'Provided "as is", without warranty of any kind.',
   privacy: "Your ontologies stay on this machine.",
   privacyDetail:
-    "Semantic Studio connects to the internet only when you allow it, and never uploads your ontologies.",
+    "Semantic Studio connects to the internet only when you allow it, and never uploads your ontologies. " +
+    "An AI agent you connect may send what it reads to its provider.",
 } as const;
 
 /** What Tab may land on inside the panel. The heading carries tabindex="-1" so

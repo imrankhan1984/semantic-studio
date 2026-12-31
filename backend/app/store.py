@@ -114,6 +114,7 @@ from .graph_builder import build_card_sketch, build_viz_graph, ontology_iris
 from .hierarchy import build_hierarchy
 from .loads import LoadMark
 from . import library_search, network_broker, settings
+from .agent_access import agents
 from .net_guard import (
     BlockedAddress,
     install_rdflib_guard,
@@ -756,6 +757,7 @@ saved_queries = SavedQueryStore(store.data_dir)
 network_broker.broker.configure(store.data_dir)
 # settings.json, the limits a person saved in Settings, lives there too.
 settings.configure(store.data_dir)
+agents.configure(store.data_dir)
 
 
 # Above this many statements the formatted source view is a bounded

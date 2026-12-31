@@ -14,6 +14,8 @@ browser.** It runs on your own computer, and your files stay there.
 - **Build your own** by drawing on a canvas, filling in forms or writing Turtle.
 - **Check it** with SHACL rules, a reasoner and built-in design checks.
 - **Publish** it as a documentation website.
+- **Let your AI agent help:** connect Claude or another agent, and it can read and
+  review the projects you open to it.
 
 ![The home page: New project, Open a file and Load from a URL, above four ready-made ontologies](docs/images/home.png)
 
@@ -59,6 +61,7 @@ sharing it on a network.
 | To | Read |
 | --- | --- |
 | Learn each page and feature | [User guide](docs/user-guide.md) |
+| Connect Claude or another AI agent | [AI agents](docs/agents.md) |
 | Set limits, a company proxy or certificates, or find your files | [Settings, network and data](docs/settings-and-data.md) |
 | Run it from source, or change the code | [Development](docs/development.md) |
 

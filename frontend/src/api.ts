@@ -1807,3 +1807,66 @@ export function removeData(
     headers: { ...CLIENT_HEADER },
   }).then((r) => handle<{ removed: string; statements: number; location: string; generation: number }>(r));
 }
+
+/* --- Settings → Agents (agent-access 5.5, D-145) --------------------------------- */
+
+export interface AgentActivity {
+  at: string;
+  agent: string;
+  tool: string;
+  target: string;
+  ok: boolean;
+}
+
+export interface AgentsState {
+  enabled: boolean;
+  library: boolean;
+  agents: { id: string; name: string; createdAt: string; lastUsedAt: string | null }[];
+  projects: { id: string; name: string; mode: "off" | "read" }[];
+  activity: AgentActivity[];
+  tools: { name: string; about: string }[];
+}
+
+/** What to paste into an agent. It holds the key, which nothing shows again. */
+export interface AgentSetup {
+  url: string;
+  claudeCode: string;
+  desktop: string;
+  http: string;
+}
+
+export function getAgents(): Promise<AgentsState> {
+  return send("/api/agents").then((r) => handle<AgentsState>(r));
+}
+
+export function connectAgent(name: string): Promise<{ agent: { id: string; name: string }; setup: AgentSetup }> {
+  return send("/api/agents", { method: "POST", headers: JSON_WRITE, body: JSON.stringify({ name }) }).then((r) =>
+    handle<{ agent: { id: string; name: string }; setup: AgentSetup }>(r),
+  );
+}
+
+export function disconnectAgent(id: string): Promise<unknown> {
+  return send(`/api/agents/${encodeURIComponent(id)}`, { method: "DELETE", headers: { ...CLIENT_HEADER } }).then((r) =>
+    handle<unknown>(r),
+  );
+}
+
+export function setAgentsEnabled(allowed: boolean): Promise<unknown> {
+  return send("/api/agents/enabled", { method: "PUT", headers: JSON_WRITE, body: JSON.stringify({ allowed }) }).then(
+    (r) => handle<unknown>(r),
+  );
+}
+
+export function setAgentLibrary(allowed: boolean): Promise<unknown> {
+  return send("/api/agents/library", { method: "PUT", headers: JSON_WRITE, body: JSON.stringify({ allowed }) }).then(
+    (r) => handle<unknown>(r),
+  );
+}
+
+export function setAgentProject(pid: string, mode: "off" | "read"): Promise<unknown> {
+  return send(`/api/agents/projects/${encodeURIComponent(pid)}`, {
+    method: "PUT",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ mode }),
+  }).then((r) => handle<unknown>(r));
+}

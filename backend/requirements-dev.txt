@@ -21,3 +21,5 @@
 -r requirements.txt
 pytest
 pyyaml
+# The judge of the agent door's protocol (agent-access, D-145); the app never imports it.
+mcp==2.4.1

@@ -4071,6 +4071,61 @@ button.legend-row:hover {
   font-weight: 600;
 }
 
+/* Settings → Agents (agent-access 5.5). */
+.agents-switch,
+.agents-list label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.agents-list,
+.agents-activity {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-md);
+}
+
+.agents-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0;
+}
+
+.agents-activity {
+  max-height: 160px;
+  overflow: auto;
+  font-size: var(--fs-sm);
+}
+
+.agents-setup {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.agents-setup h4 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.agents-paste {
+  max-height: 180px;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: auto;
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Review my model (model-review 5.1): the verdict, what to fix first, then
    the four questions, as the checks' groups are. */
 .review-overall {

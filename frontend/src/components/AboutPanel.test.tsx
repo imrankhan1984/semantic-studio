@@ -108,7 +108,8 @@ describe("AboutPanel content", () => {
     open();
     expect(panelText()).toContain("Your ontologies stay on this machine.");
     expect(panelText()).toContain(
-      "Semantic Studio connects to the internet only when you allow it, and never uploads your ontologies.",
+      "Semantic Studio connects to the internet only when you allow it, and never uploads your ontologies. " +
+        "An AI agent you connect may send what it reads to its provider.",
     );
   });
 

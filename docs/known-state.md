@@ -4012,3 +4012,24 @@ EXPECTED OUTPUT
 
   **No false alarm** on the twelve bundled vocabularies and both examples; a
   number written as text stays DC-20's.
+
+- **Agent door** (2026-12-31, spec `agent-access`, D-145). AI agents reach the
+  application at `/mcp`, by the Model Context Protocol.
+
+  **No package for it.** The official one adds fourteen, among them
+  cryptography and, on Windows, pywin32, which finds its own modules through a
+  `.pth` file the release's Python does not read. The part needed is one POST
+  and six methods, so it is written in `routers/agents.py`, and the official
+  client judges it in the tests, in the 2026-07-28 version and the one before.
+
+  **The key stands in the header's place.** `local_guard` asks every write for
+  a header only our page can send, which an agent is not. `/mcp` is excused
+  from that one rule; a foreign Origin or Host is refused there as anywhere, so
+  a web page cannot use a key it somehow learned.
+
+  **Closed and absent sound the same.** Different words would tell an agent
+  which projects exist.
+
+  **The bridge imports nothing of the application**, so an agent can start it
+  by its path from any folder; smoke step 10 does, with the bundled Python.
+
