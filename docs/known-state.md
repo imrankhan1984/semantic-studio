@@ -3991,3 +3991,24 @@ EXPECTED OUTPUT
   Sigma re-process the edge, so an expansion must not touch the whole graph.
 - The exported image follows by itself: `@sigma/export-image` copies the
   renderer's settings, edge programs included.
+
+- **Review my model** (2026-12-31, spec `model-review`, D-144). Eighteen small
+  models, each with one planted mistake, were run through the reasoner at
+  `c46b6eb` and through HermiT, a full OWL 2 DL reasoner: of the eleven HermiT
+  found contradictory the application found four, half found one, and ended a
+  run on the rest with *nothing contradicts*. OWL-RL reasons only about things
+  it is given, and *every Mad cow eats some Animal* gives it none.
+
+  **A stand-in is a real witness.** For each tested class, one thing per *must
+  have* rule it has or inherits, typed as the rule asks. A thing a rule says
+  must exist adds nothing the rules did not say, so a clash met through it is
+  real. It must stay out of the model's own run, or its facts would be shown.
+
+  **It runs after the answer is sent.** Joined to the probe run it took a
+  1,500-class model from 18 to 32 seconds, past the 30-second limit, so a run
+  that used to finish did not. As a pass of its own, cut at ten seconds, the
+  conclusions are already in and only the stand-ins are lost, and the review
+  says so.
+
+  **No false alarm** on the twelve bundled vocabularies and both examples; a
+  number written as text stays DC-20's.

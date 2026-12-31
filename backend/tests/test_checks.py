@@ -148,6 +148,10 @@ EXPECTED = {
     # report nothing here; test_links_between_files.py plants their cases.
     "DC-30": [],
     "DC-31": [],
+    # model-review 5.4: planted in test_review.py; here only the license,
+    # which the faults file never named.
+    "DC-32": [], "DC-33": [], "DC-35": [], "DC-36": [], "DC-37": [], "DC-38": [], "DC-39": [],
+    "DC-34": [(T, "The ontology does not say under which license it can be used.")],
 }
 
 
@@ -159,8 +163,8 @@ def faults() -> dict:
 HINTS = [f"H{n}" for n in range(1, 13)]
 
 
-def test_the_catalogue_has_the_31_checks_then_the_12_hints():
-    assert [e["id"] for e in checks.manifest()] == [f"DC-{n:02d}" for n in range(1, 32)] + HINTS
+def test_the_catalogue_has_the_39_checks_then_the_13_hints():
+    assert [e["id"] for e in checks.manifest()] == [f"DC-{n:02d}" for n in range(1, 40)] + HINTS + ["H13"]
     assert set(EXPECTED) == {e["id"] for e in checks.manifest() if e["id"].startswith("DC-")}
     assert {e["level"] for e in checks.manifest() if e["id"] in HINTS} == {"Hint"}
 
@@ -183,7 +187,7 @@ def test_ac3_each_check_reports_exactly_its_planted_finding(faults, cid):
 
 def test_ac3_the_clean_fixture_trips_nothing():
     report = run(parse(FIXTURES / "design-clean.ttl"), namespace="acme")
-    assert len(report["groups"]) == 43
+    assert len(report["groups"]) == 52
     # No hint either: the clean fixture asks no question.
     assert {g["id"]: g["total"] for g in report["groups"] if g["total"]} == {}
     assert report["measures"]["level"]["step"] == 6
@@ -248,7 +252,7 @@ def test_ac13_hints_come_after_the_other_levels(hints):
     levels = [g["level"] for g in hints["groups"]]
     first = levels.index("Hint")
     assert "Hint" not in levels[:first] and set(levels[first:]) == {"Hint"}
-    assert len(levels[first:]) == 12
+    assert len(levels[first:]) == 13
 
 
 def test_the_hints_change_no_checks_finding(hints, faults):
@@ -496,7 +500,7 @@ def test_the_standard_list_lives_in_checks_py_alone():
     ]
     assert copies == []
     queries = list((APP / "checks").glob("*.rq"))
-    assert len(queries) == 43
+    assert len(queries) == 52
     for path in queries:
         text = path.read_text(encoding="utf-8")
         assert not any(ns in text for ns in rare if ns not in ("http://purl.org/dc/terms/", "http://purl.org/dc/elements/1.1/")), path.name
@@ -555,7 +559,7 @@ def test_ac6_open_as_a_query_is_exactly_the_file():
     response = client.get("/api/checks")
     assert response.status_code == 200
     listed = response.json()
-    assert len(listed) == 43
+    assert len(listed) == 52
     for item in listed:
         assert item["query"] == (APP / "checks" / f"{item['id']}.rq").read_text(encoding="utf-8")
         assert set(item) == {"id", "level", "heading", "fix", "query"}
@@ -780,7 +784,7 @@ def test_a_shapes_document_runs_three_checks(project):
     body = client.get(f"/api/ontologies/{project}-shapes/checks").json()
     assert [g["id"] for g in body["groups"]] == ["DC-01", "DC-03", "DC-08"]
     # The other 26 checks and every hint (5.11).
-    assert len(body["skipped"]) == 40
+    assert len(body["skipped"]) == 49
     assert checks.SHAPES_NOTE in body["notes"]
 
 
@@ -1203,7 +1207,7 @@ def test_ac12a_a_document_under_the_cap_runs_every_check():
     report = run(parse(FIXTURES / "design-clean.ttl"), namespace="acme")
     assert "overCap" not in report
     assert report["measures"] is not None
-    assert len(report["groups"]) == 43
+    assert len(report["groups"]) == 52
 
 
 def test_ac12a_the_route_answers_over_the_cap():

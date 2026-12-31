@@ -63,14 +63,26 @@ What Semantic Studio does, page by page. To install it, see the README.
 - **Visual SPARQL query builder** (*Query* mode): build queries by clicking
   the graph — no SPARQL typing required. See
   [Building queries visually](#building-queries-visually).
+- **Review my model** (**Review**, beside *Save* in a project): one press answers
+  four questions, with what to fix first. *Is it consistent?* names a class that
+  can never have members and why (*every Van must have at least 2 wheels, and
+  every Car at most 1*), a thing in two classes that share nothing, and a value
+  of the wrong type. *Does it do what is required?* runs your saved queries: one
+  with no answer is a question the model cannot answer yet. *Is it well
+  designed?* is the design checks, and *Is its data valid?* your rules on the
+  Shapes tab. Every finding opens its term. It changes nothing, and says *no
+  contradiction found*, never *consistent*: no reasoner of this kind finds every
+  one.
 - **Design checks** (*View*, the *Checks* switch beside Original and
-  Formatted Turtle): 31 checks and 12 hints on good design practice on the document's own
+  Formatted Turtle): 39 checks and 13 hints on good design practice on the document's own
   terms — missing labels and definitions, names in the wrong case, a header
   without a version, loops and deep hierarchies, concepts in no scheme,
   numbers written as text, addresses off your organization's pattern — worst
   first, each finding a sentence with *open* to the entity and each check
   *Open as a query*, with the measures a review asks for and the level the
   model reaches. They run on this computer, only when you choose *Checks*.
+  In a project, *set aside* accepts a finding with your reason, and it stops
+  coming back until you bring it back.
 - **Your organization's namespace** (**Settings → Naming**): set
   `https://w3id.org/<your namespace>/`, and New project proposes addresses
   by one pattern (`core/`, `domain/<domain>/` or `app/<application>/`, then

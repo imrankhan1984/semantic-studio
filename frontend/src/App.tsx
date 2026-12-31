@@ -262,6 +262,7 @@ import QueryPanel from "./components/QueryPanel";
 import SearchBox from "./components/SearchBox";
 import SourceView from "./components/SourceView";
 import ChecksView from "./components/ChecksView";
+import ReviewView from "./components/ReviewView";
 import type { CheckFinding } from "./api";
 import type { Destination } from "./checks/report";
 import {
@@ -1621,7 +1622,17 @@ export default function App() {
   // The design checks (design-checks 5.4, 5.9). A project document's View is
   // its Turtle editor, so the switch for it lives here; the editor stays
   // mounted, hidden, so nothing typed is lost to a look at the report.
-  const [projectChecking, setProjectChecking] = useState(false);
+  const [projectPane, setProjectPane] = useState<"turtle" | "checks" | "review">("turtle");
+  // Each press of Review is a review of its own: the view is keyed on it.
+  const [reviewRun, setReviewRun] = useState(0);
+  const startReview = useCallback(() => {
+    guardEditor(() => {
+      setSourceTarget(null);
+      setProjectPane("review");
+      setReviewRun((n) => n + 1);
+      setMode("view");
+    });
+  }, [guardEditor]);
   // The block a finding's *open* names (label, definition, header), for the
   // Edit form to scroll to once its term is shown (Stage B follow-up). Held
   // for that term only: choosing another drops it, so coming back to the
@@ -1651,7 +1662,7 @@ export default function App() {
       const iri = finding.iri;
       guardEditor(() => {
         setSourceTarget(null);
-        setProjectChecking(false);
+        setProjectPane("turtle");
         // A finding that names its file (DC-30, DC-31, links-between-files
         // 5.7 item 4) opens there, whatever its address looks like: a shapes
         // file's statement in Shapes, any other in Edit -- an address under
@@ -2497,7 +2508,11 @@ export default function App() {
                 onClose={onCloseProject}
                 onError={(message) => setError(message)}
                 onSaveCopy={onSaveCopy}
-                onTurtle={() => onPickMode("view")}
+                onTurtle={() => {
+                  setProjectPane("turtle");
+                  onPickMode("view");
+                }}
+                onReview={startReview}
                 canvas={editingModel ? { on: canvasOn, onToggle: toggleCanvas } : null}
               />
             ) : active ? (
@@ -2918,21 +2933,28 @@ export default function App() {
               <div className="project-view">
                 <div className="mode-switch small project-view-switch" role="group" aria-label="Show">
                   <button
-                    className={projectChecking ? "mode-tab" : "mode-tab active"}
-                    aria-pressed={!projectChecking}
-                    onClick={() => setProjectChecking(false)}
+                    className={projectPane === "turtle" ? "mode-tab active" : "mode-tab"}
+                    aria-pressed={projectPane === "turtle"}
+                    onClick={() => setProjectPane("turtle")}
                   >
                     Turtle
                   </button>
                   <button
-                    className={projectChecking ? "mode-tab active" : "mode-tab"}
-                    aria-pressed={projectChecking}
-                    onClick={() => setProjectChecking(true)}
+                    className={projectPane === "checks" ? "mode-tab active" : "mode-tab"}
+                    aria-pressed={projectPane === "checks"}
+                    onClick={() => setProjectPane("checks")}
                   >
                     Checks
                   </button>
+                  <button
+                    className={projectPane === "review" ? "mode-tab active" : "mode-tab"}
+                    aria-pressed={projectPane === "review"}
+                    onClick={() => projectPane !== "review" && startReview()}
+                  >
+                    Review
+                  </button>
                 </div>
-                <div className="project-view-body" hidden={projectChecking}>
+                <div className="project-view-body" hidden={projectPane !== "turtle"}>
                   <TurtleEditor
                     projectId={openProjectSummary.id}
                     doc={projectDoc.doc}
@@ -2941,7 +2963,20 @@ export default function App() {
                     onError={(message) => setError(message)}
                   />
                 </div>
-                {projectChecking && activeId && (
+                {projectPane === "review" && (
+                  <ReviewView
+                    key={reviewRun}
+                    projectId={openProjectSummary.id}
+                    revision={modelRevision}
+                    shapesRevision={shapesRevisionOf(projectDocuments, revisionShift) ?? null}
+                    generation={dataGeneration}
+                    imports={includeImports}
+                    ownBase={openProjectSummary.baseIri}
+                    onOpen={openFromChecks}
+                    onQuestions={() => onPickMode("query")}
+                  />
+                )}
+                {projectPane === "checks" && activeId && (
                   <ChecksView
                     key={activeId}
                     ontologyId={activeId}

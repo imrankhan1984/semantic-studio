@@ -240,7 +240,7 @@ describe("Reason and the results panel (Section 6)", () => {
     const run = pending();
     await press("Reason");
     await run.answer(result({ problems: [], groups: [], importedFacts: group("imported", []) }));
-    expect(screen.getByText("Nothing new follows, and nothing contradicts.")).toBeTruthy();
+    expect(screen.getByText("Nothing new follows, and no contradiction was found.")).toBeTruthy();
   });
 
   it("stops a run with Stop, and says so", async () => {
@@ -602,7 +602,7 @@ describe("rules the reasoner did not use (owl-rl-warnings 5.6, AC-6, AC-8)", () 
   it("one source reads alone, and is said even when nothing else followed", async () => {
     await ran(result({ problems: [], groups: [], unused: unused([source("model", "Shop", 1, true)]) }));
     expect(screen.getByText(/^Reasoning did not use 1 rule in your model./)).toBeTruthy();
-    expect(screen.getByText("Nothing new follows, and nothing contradicts.")).toBeTruthy();
+    expect(screen.getByText("Nothing new follows, and no contradiction was found.")).toBeTruthy();
   });
 
   it("no line when every rule was used, or when the run did not finish", async () => {

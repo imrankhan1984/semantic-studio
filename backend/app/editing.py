@@ -230,7 +230,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -260,7 +260,7 @@ from .projects import (
     split_document_id,
     valid_lang,
 )
-from . import axioms, checks, examples, lexical, modeling_checks, naming, reasoning, references, sentences, settings, shacl, shapes_form, standard_terms, vocabularies
+from . import axioms, checks, contradictions, examples, lexical, modeling_checks, naming, reasoning, references, sentences, settings, shacl, shapes_form, standard_terms, vocabularies
 from .canvas import build_canvas, restrict, with_inferred, with_placed
 from .imports import MergedView, imports_service, load_state
 from .snapshots import SnapshotService
@@ -5981,6 +5981,33 @@ class EditingService:
         kept = self.projects.edit_manifest(pid, tick)["readAloud"]
         return {"key": key, "agreed": agreed, "count": sum(1 for k in kept if k in links), "total": len(links)}
 
+    SET_ASIDE_KEPT = 2_000
+
+    def set_aside(self, pid: str, check: str, iri: str, reason: Optional[str]) -> dict:
+        """Set one check's finding on one term aside, with a reason, or bring
+        it back with none (model-review 5.5). Kept in the manifest, as the
+        read-aloud ticks are: no revision, no dirty flag, no undo step."""
+        self._project_documents(pid)
+        reason = reason.strip() if reason is not None else None
+        if reason == "":
+            raise CommandError("Say why, so the next person knows it was a choice.")
+        if check not in {entry["id"] for entry in checks.manifest()}:
+            raise CommandError("There is no such check.")
+
+        def change(manifest: dict) -> None:
+            kept = [
+                i for i in manifest.get("setAside") or []
+                if isinstance(i, dict) and (i.get("check"), i.get("iri")) != (check, iri)
+            ]
+            if reason is not None:
+                if len(kept) >= self.SET_ASIDE_KEPT:
+                    raise CommandError(f"A project keeps at most {self.SET_ASIDE_KEPT:,} findings set aside.")
+                kept.append({"check": check, "iri": iri, "reason": reason, "on": date.today().isoformat()})
+            manifest["setAside"] = kept
+
+        self.projects.edit_manifest(pid, change)
+        return {"check": check, "iri": iri, "reason": reason}
+
     def _move_layout(self, document: OpenDocument, old: str, new: str) -> None:
         """Positions follow the IRI: a rename, its undo and its redo."""
         layout = self.projects.read_layout(document.pid, document.doc)
@@ -6199,9 +6226,10 @@ class EditingService:
             if statements > reasoning.MAX_STATEMENTS:
                 outcome = reasoning.too_large(key, statements)
                 return outcome.summary(key)
+            stand_ins, all_stood_in = contradictions.witnesses(model, probes)
             raw = reasoning.reason(
                 model.serialize(format="nt"), data.serialize(format="nt") if len(data) else "",
-                probes, handle=handle, limit=limit,
+                probes, witnesses=stand_ins, handle=handle, limit=limit,
             )
             if raw.status != "done":
                 outcome = reasoning.Outcome(
@@ -6212,8 +6240,9 @@ class EditingService:
                 stated = list(model) + list(data)
                 outcome = reasoning.analyse(
                     stated, raw, key=key, languages=languages, probes=probes, imported=imported,
-                    statements=statements, unused=unused,
+                    statements=statements, unused=unused, witnesses=stand_ins, graph=model,
                 )
+                outcome.all_stood_in = all_stood_in and raw.stood_in
             return outcome.summary(self.reasoning_key(pid, imports, include_data))
         finally:
             reasoning.service.end(pid, handle, outcome)

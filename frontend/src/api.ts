@@ -887,6 +887,8 @@ export interface CheckGroup {
   /** Why a group holds nothing to say, when that is not a pass: H3 with no
    *  current reasoning result to read. */
   note?: string;
+  /** Findings set aside with a reason (model-review 5.5), not in `total`. */
+  aside?: (CheckFinding & { reason: string })[];
 }
 
 export interface CheckMeasures {
@@ -895,6 +897,60 @@ export interface CheckMeasures {
   documentation: { documented: number; terms: number };
   reuse: { namespaces: number; reused: number; used: number };
   level: { step: number; of: number; name: string; next: string | null };
+}
+
+/* --- Review my model (model-review 5.1) ---------------------------------------- */
+
+export type ReviewVerdict = "fail" | "look" | "pass" | "notYet";
+
+export interface ReviewFinding {
+  iri: string | null;
+  sentence: string;
+  from: "reasoning" | "questions" | "checks" | "shapes";
+  /** The saved query an unanswered question is. */
+  query?: string;
+  block?: CheckFinding["block"];
+  doc?: ProjectDocName;
+}
+
+export interface ReviewPart {
+  id: "consistent" | "questions" | "design" | "data";
+  verdict: ReviewVerdict;
+  sentence: string;
+  notes: string[];
+  /** The true total; at most 50 findings are sent (house rule 6). */
+  total: number;
+  findings: ReviewFinding[];
+}
+
+export interface ReviewResult {
+  overall: ReviewVerdict;
+  sentence: string;
+  parts: ReviewPart[];
+  first: ReviewFinding[];
+  revision: number;
+  shapesRevision: number | null;
+  generation: number;
+  imports: boolean;
+  ranMs: number;
+}
+
+/** One review; it blocks until it ends, and is 409 while a run goes. */
+export function reviewProject(pid: string, imports: boolean): Promise<ReviewResult> {
+  return send(`/api/projects/${encodeURIComponent(pid)}/review`, {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ imports }),
+  }).then((r) => handle<ReviewResult>(r));
+}
+
+/** Set a check's finding on a term aside, or bring it back with null. */
+export function putSetAside(pid: string, check: string, iri: string, reason: string | null): Promise<unknown> {
+  return send(`/api/projects/${encodeURIComponent(pid)}/set-aside`, {
+    method: "PUT",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ check, iri, reason }),
+  }).then((r) => handle<unknown>(r));
 }
 
 export interface ChecksReport {

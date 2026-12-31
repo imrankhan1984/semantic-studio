@@ -377,6 +377,99 @@
       }
     },
     {
+      "id": "DC-32",
+      "file": "DC-32.rq",
+      "sha256": "66edbbedc0f6ee93bde95ef719cbf83c81fd781d7c6ef537182b38a4571bdd63",
+      "level": "Problem",
+      "heading": "Opposite relationships whose ends do not match",
+      "fix": "Swap the ends of one of them, or remove the inverse.",
+      "sentences": {
+        "row": "{name} and {other} are opposites, so the ends of one must be the ends of the other the other way round. Here {name} starts at {start}, and {other} ends at {finish}."
+      }
+    },
+    {
+      "id": "DC-33",
+      "file": "DC-33.rq",
+      "sha256": "cfeb8431d6f51131df77b3fd98cc30c4300f096211c3367ff37fab1ebebe6d8d",
+      "level": "Problem",
+      "heading": "Relationships that say two opposite things",
+      "fix": "Keep the one that is true.",
+      "sentences": {
+        "both": "{name} is marked both works both ways and never both ways.",
+        "self": "{name} is marked both always to itself and never to itself.",
+        "own": "{name} is its own other way round: mark it as working both ways instead.",
+        "chain": "{name} is both chained and limited to one value, so everything along a chain would be read as one thing."
+      }
+    },
+    {
+      "id": "DC-34",
+      "file": "DC-34.rq",
+      "sha256": "cdec6b4d0f93a82758df59f79635f42acc29328b5339af21926b79d7694ba80a",
+      "level": "Worth a look",
+      "heading": "No license",
+      "fix": "Add dcterms:license with the license's web address, so others know what they may do.",
+      "sentences": {
+        "row": "The ontology does not say under which license it can be used."
+      },
+      "block": "header"
+    },
+    {
+      "id": "DC-35",
+      "file": "DC-35.rq",
+      "sha256": "cbb96ca65e4cecde630277907761b5640c02b993aebd7e8982679990031bc974",
+      "level": "Worth a look",
+      "heading": "Classes that mix two ideas",
+      "fix": "Make two classes, or name the one idea they share.",
+      "sentences": {
+        "row": "{name} names two ideas in one class."
+      }
+    },
+    {
+      "id": "DC-36",
+      "file": "DC-36.rq",
+      "sha256": "7ee8af504f4b97f640a52b93de4dbd9b9559b763bd02dafb31aa20324dd16045",
+      "level": "Worth a look",
+      "heading": "Relationships that only say is",
+      "fix": "Use “is a kind of” between classes, or name what the relationship means.",
+      "sentences": {
+        "row": "{name} says no more than “is”, which “is a kind of” or a type already says."
+      }
+    },
+    {
+      "id": "DC-37",
+      "file": "DC-37.rq",
+      "sha256": "41c367c712107f5d87b63976905731e5338556a26c573087d8c9cdd87e669b29",
+      "level": "Worth a look",
+      "heading": "Leftover classes",
+      "fix": "Name what the leftovers have in common, or leave them in the class above.",
+      "sentences": {
+        "row": "{name} is a class for whatever fits nowhere else."
+      }
+    },
+    {
+      "id": "DC-38",
+      "file": "DC-38.rq",
+      "sha256": "f63efac38be569713c04dda86ee2fb158806d8d5c86893b930095530d65ae2db",
+      "level": "Worth a look",
+      "heading": "Chains of one relationship",
+      "fix": "Say it is a more specific relationship instead.",
+      "sentences": {
+        "row": "{name} is made from a chain of only one relationship."
+      }
+    },
+    {
+      "id": "DC-39",
+      "file": "DC-39.rq",
+      "sha256": "cfcc06bf0194823782d2facd528c7072b1bd8fb382a2e2ef51b41c5f847b0b50",
+      "level": "Worth a look",
+      "heading": "Ontology addresses that end like a file",
+      "fix": "Drop the ending: the address names the ontology, not one of its files.",
+      "sentences": {
+        "row": "The ontology's address ends in a file type, so it changes when the format does."
+      },
+      "block": "header"
+    },
+    {
       "id": "H1",
       "file": "H1.rq",
       "sha256": "7acdd9fd3caf3cd5b72b84208de8d8805bf4c360b259f5142c5bb987e70774ee",
@@ -619,6 +712,17 @@
       "fix": "Keep the mark if two values can never both be true; else remove it.",
       "sentences": {
         "row": "Can {name} ever have two values? It is marked functional, so a reasoner reads two values as one thing, or as a contradiction."
+      }
+    },
+    {
+      "id": "H13",
+      "file": "H13.rq",
+      "sha256": "cbc6dabf2a7e606c44e9e6fc40f1f676464a3d7ec1366981a233288b783b3d50",
+      "level": "Hint",
+      "heading": "Nothing is kept apart",
+      "fix": "Say which classes share nothing, so a mistake shows as a contradiction.",
+      "sentences": {
+        "row": "Can one thing be both {name} and {other}? No two classes in this model are marked as sharing nothing, so no thing in both would ever be reported."
       }
     }
   ]

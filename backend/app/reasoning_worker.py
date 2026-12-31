@@ -43,6 +43,7 @@ EXPECTED OUTPUT
 from __future__ import annotations
 
 import time
+from typing import Sequence
 
 import owlrl
 from rdflib import BNode, Graph, Literal, Namespace, URIRef
@@ -107,7 +108,24 @@ def run(model_nt: str, data_nt: str, probes: list[str]) -> dict:
     }
 
 
-def main(conn, model_nt: str, data_nt: str, probes: list[str]) -> None:
+def stand_ins(model_nt: str, probes: list[str], witnesses: Sequence[tuple]) -> list[str]:
+    """The probe run again with one thing per *must have* rule of a tested
+    class (D-144): OWL-RL makes none of its own, so a rule asking for the
+    impossible is never met. Each is named under its probe, so a clash names
+    the class. A run of its own, after the answer is sent: on a large model
+    it can outlast the limit, and must then cost only itself."""
+    graph = Graph()
+    graph.parse(data=model_nt, format="nt")
+    for k, (n, prop, filler) in enumerate(witnesses):
+        probe, thing = URIRef(f"{PROBE}{n}"), URIRef(f"{PROBE}{n}/{k}")
+        graph.add((probe, RDF.type, URIRef(probes[n])))
+        graph.add((probe, URIRef(prop), thing))
+        if filler is not None:
+            graph.add((thing, RDF.type, URIRef(filler)))
+    return _closure(graph)
+
+
+def main(conn, model_nt: str, data_nt: str, probes: list[str], witnesses: Sequence[tuple] = ()) -> None:
     """The process target. Any failure goes back as its first line, so the
     server can say it in a sentence and carry on."""
     try:
@@ -117,5 +135,10 @@ def main(conn, model_nt: str, data_nt: str, probes: list[str]) -> None:
         answer = {"failed": (text[0] if text else type(exc).__name__)[:300]}
     try:
         conn.send(answer)
+        if witnesses and "failed" not in answer:
+            try:
+                conn.send({"standIns": stand_ins(model_nt, probes, witnesses)})
+            except Exception:  # noqa: BLE001 - the pipe closes, and the server says it was not checked
+                pass
     finally:
         conn.close()

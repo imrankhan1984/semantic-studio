@@ -65,6 +65,7 @@ import {
   getChecks,
   listChecks,
   putReadAloud,
+  putSetAside,
   type CheckEntry,
   type CheckFinding,
   type CheckGroup,
@@ -272,6 +273,11 @@ export default function ChecksView({
                     group={group}
                     onOpen={(finding) => onOpen(finding, destination(finding, ownBase, shapesDoc))}
                     onOpenQuery={() => openAsQuery(group)}
+                    onSetAside={
+                      projectId !== null && !shapesDoc
+                        ? (iri, reason) => putSetAside(projectId, group.id, iri, reason).then(check)
+                        : undefined
+                    }
                   />
                 ))}
               </div>
@@ -295,17 +301,36 @@ function Group({
   group,
   onOpen,
   onOpenQuery,
+  onSetAside,
 }: {
   group: CheckGroup;
   onOpen: (finding: CheckFinding) => void;
   onOpenQuery: () => void;
+  /** Set a finding aside with a reason, or bring it back with null
+   *  (model-review 5.5); absent for the library. */
+  onSetAside?: (iri: string, reason: string | null) => Promise<void>;
 }) {
+  const [asking, setAsking] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [asideError, setAsideError] = useState<string | null>(null);
+  const put = (iri: string, why: string | null) => {
+    setAsideError(null);
+    onSetAside?.(iri, why).then(
+      () => {
+        setAsking(null);
+        setReason("");
+      },
+      (e: unknown) => setAsideError(e instanceof Error ? e.message : String(e)),
+    );
+  };
   // A group with a note found nothing for a reason that is no pass (H3 with
   // no reasoning result to read): it keeps its level word, never the tick.
   const passed = group.total === 0 && !group.error && !group.note;
+  // A group whose findings were all set aside passed, and stays open to say so.
+  const hasAside = (group.aside?.length ?? 0) > 0;
   const showing = showingLine(group);
   return (
-    <details className={`checks-group${passed ? " passed" : ""}`} open={!passed}>
+    <details className={`checks-group${passed ? " passed" : ""}`} open={!passed || hasAside}>
       <summary>
         <h4 className="checks-group-heading">
           <span className="checks-level-word">
@@ -343,11 +368,74 @@ function Group({
                     >
                       open
                     </button>
+                    {onSetAside && asking !== finding.iri && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="link-btn"
+                          aria-label={`Set aside: ${finding.sentence}`}
+                          onClick={() => {
+                            setAsking(finding.iri);
+                            setReason("");
+                            setAsideError(null);
+                          }}
+                        >
+                          set aside
+                        </button>
+                      </>
+                    )}
+                    {onSetAside && asking === finding.iri && (
+                      <form
+                        className="checks-aside-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          put(finding.iri!, reason);
+                        }}
+                        onKeyDown={(e) => e.key === "Escape" && setAsking(null)}
+                      >
+                        <label>
+                          Why is this all right?{" "}
+                          <input autoFocus value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+                        </label>{" "}
+                        <button type="submit" aria-disabled={!reason.trim()}>
+                          Set aside
+                        </button>{" "}
+                        <button type="button" className="ghost" onClick={() => setAsking(null)}>
+                          Cancel
+                        </button>
+                      </form>
+                    )}
                   </>
                 )}
               </li>
             ))}
           </ul>
+        )}
+        {asideError && <p className="form-error">{asideError}</p>}
+        {group.aside && group.aside.length > 0 && (
+          <details className="checks-aside">
+            <summary>Set aside ({group.aside.length.toLocaleString("en")})</summary>
+            <ul className="checks-findings">
+              {group.aside.map((finding) => (
+                <li key={finding.iri}>
+                  <span>
+                    {finding.sentence} <em>{finding.reason}</em>
+                  </span>{" "}
+                  {onSetAside && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      aria-label={`Bring back: ${finding.sentence}`}
+                      onClick={() => put(finding.iri!, null)}
+                    >
+                      bring back
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {showing && <p className="hint">{showing}</p>}
       </div>
