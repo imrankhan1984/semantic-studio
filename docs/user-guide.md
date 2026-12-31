@@ -78,7 +78,7 @@ What Semantic Studio does, page by page. To install it, see the README.
   shapes and examples at their own addresses. Nothing already written is
   renamed; without a namespace projects start under `example.org` as before.
 - **About panel** (header, after *Query*): what the application is, who made
-  it, a link to this repository for source and issues, the MIT licence and its
+  it, a link to this repository for source and issues, the Apache 2.0 license and its
   no-warranty notice, and the promise that ontologies you load stay on your
   machine. It opens with nothing loaded and makes no network request.
 - **Imports** (*View* and *Edit* pages): an ontology's `owl:imports` are

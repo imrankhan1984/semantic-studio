@@ -392,6 +392,7 @@ leaves one behind.
 - The launcher's own requests go by `http.client` to `127.0.0.1`, never `urllib`, which reads Windows' proxy; a recording proxy sees zero (AC-9). [Windows release]
 - The release never writes inside its own folder: `-B` in the start file, bytecode compiled at build, work in the data folder; smoke step 7 lists the folder. [Windows release]
 - The release workflow never publishes, it drafts; `test_release_workflow.py` scans for any way to publish and for the hash check. [Windows release]
+- `NOTICE` holds the author's credit and ships with `LICENSE` in the zip and the Docker image; the About panel says the same facts (`AboutPanel.test.tsx`). [Windows release]
 - No zip inside the release zip: the build unpacks Python's own into `python\stdlib` and refuses any other, and artifacts are uploaded with `archive: false`. [Windows release]
 - `PYTHON_VERSION` is the exact patch with `backend-windows`'s minor, and `PYTHON_EMBED_SHA256` moves with it. [Windows release]
 - The launcher opens a running Semantic Studio only at its own `version()`; any other, or none, opens nothing and starts nothing (D-130). `version.py` is the one reader of `VERSION.txt`, and smoke step 1 holds health to the folder's. [running version]

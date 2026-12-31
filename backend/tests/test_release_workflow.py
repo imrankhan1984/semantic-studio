@@ -180,6 +180,16 @@ def test_no_zip_inside_the_zip(tmp_path):
     assert source.index("    refuse_nested_zips(top)\n") < source.index("zipfile.ZIP_DEFLATED")
 
 
+def test_the_license_and_the_credit_ship_with_every_copy():
+    """Apache 2.0, section 4: a copy carries the license, and the author's
+    credit travels in NOTICE. The zip and the Docker image both take them."""
+    notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+    assert "Copyright 2026 Imran Khan" in notice
+    assert "Apache License" in (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert 'for name in ("LICENSE", "NOTICE"):' in (ROOT / "release" / "build.py").read_text(encoding="utf-8")
+    assert "COPY LICENSE NOTICE ./" in (ROOT / "Dockerfile").read_text(encoding="utf-8")
+
+
 def _smoke():
     spec = importlib.util.spec_from_file_location("release_smoke", ROOT / "release" / "smoke.py")
     smoke = importlib.util.module_from_spec(spec)

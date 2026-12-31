@@ -17,7 +17,7 @@ BASIC IDEA
 
     The copy is exported as ABOUT rather than written inline, for two reasons:
     a test asserts the copyright holder and licence match the repository's
-    LICENSE file, so a change to one that is not mirrored here fails the suite
+    NOTICE and LICENSE files, so a change to one that is not mirrored here fails the suite
     instead of leaving the interface making a false statement; and the line
     lengths are a stated design property (45 to 70 characters at the panel's
     width) that can only be measured against the strings, jsdom having no
@@ -48,8 +48,8 @@ import { linkTarget } from "../links";
  * Everything the panel says.
  *
  * `licence` and `repository` are facts about the project, not decoration:
- * `AboutPanel.test.tsx` reads the repository's LICENSE file and asserts the
- * holder and year here agree with it.
+ * `AboutPanel.test.tsx` reads the repository's LICENSE and NOTICE files and
+ * asserts the license, holder and year here agree with them.
  *
  * The privacy pair is the one line in this file that is a promise rather than a
  * description. It is true of the application by construction and is enforced by
@@ -68,7 +68,7 @@ export const ABOUT = {
   author: "Created by Imran Khan",
   repository: "https://github.com/imrankhan1984/semantic-studio",
   repositoryLabel: "View source and report issues →",
-  licence: "MIT licensed · © 2026 Imran Khan",
+  licence: "Apache License 2.0 · © 2026 Imran Khan",
   warranty: 'Provided "as is", without warranty of any kind.',
   privacy: "Your ontologies stay on this machine.",
   privacyDetail:

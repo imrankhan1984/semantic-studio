@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app ./app
 COPY examples ./examples
+COPY LICENSE NOTICE ./
 COPY --from=frontend /build/dist ./static
 
 ENV STATIC_DIR=/app/static

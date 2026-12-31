@@ -1,10 +1,10 @@
 Semantic Studio: third-party software in this release
 =====================================================
 
-Semantic Studio itself is MIT licensed (see LICENSE). This release also
-carries the software below, each under its own license. Its full license
-texts follow, as shipped by each package; requirements-lock.txt lists every
-package and its exact version.
+Semantic Studio itself is under the Apache License 2.0 (see LICENSE and
+NOTICE). This release also carries the software below, each under its own
+license. Its full license texts follow, as shipped by each package;
+requirements-lock.txt lists every package and its exact version.
 
   Python (embeddable distribution)       Python Software Foundation License
   FastAPI                                MIT

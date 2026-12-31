@@ -7,7 +7,7 @@ SUMMARY
     Assembles the Windows release (release-packaging 5.1, D-119):
     `SemanticStudio-<version>-windows-x64.zip`, one top folder of the same
     name, holding python.org's embeddable Python, the backend's packages,
-    `backend/app`, the built frontend, the start file, README.txt, LICENSE,
+    `backend/app`, the built frontend, the start file, README.txt, LICENSE, NOTICE,
     THIRD-PARTY.txt, VERSION.txt and requirements-lock.txt, and the zip's
     SHA-256 beside it. Run by .github/workflows/release.yml on windows-latest.
 
@@ -42,7 +42,7 @@ BASIC IDEA
 
 INPUTS / INPUT SOURCES
     - `--embed`: the checked embeddable zip; `--version`, `--commit`; `--out`.
-    - backend/requirements.txt, backend/app, frontend/dist, LICENSE and
+    - backend/requirements.txt, backend/app, frontend/dist, LICENSE, NOTICE and
       release/ (the start file, README.txt, THIRD-PARTY.txt).
 
 EXPECTED OUTPUT
@@ -177,7 +177,8 @@ def build(out: Path, version: str, commit: str, embed: Path | None) -> Path:
     shutil.copytree(dist, top / "static")
     shutil.copy2(RELEASE / START_FILE, top / START_FILE)
     shutil.copy2(RELEASE / "README.txt", top / "README.txt")
-    shutil.copy2(ROOT / "LICENSE", top / "LICENSE")
+    for name in ("LICENSE", "NOTICE"):
+        shutil.copy2(ROOT / name, top / name)
     (top / "THIRD-PARTY.txt").write_text(third_party(lib, python_dir), encoding="utf-8")
     (top / "requirements-lock.txt").write_text(lock_file(frozen, python_version, commit), encoding="utf-8")
     (top / "VERSION.txt").write_text(f"Semantic Studio {version}\nBuilt from commit {commit}\n", encoding="utf-8")

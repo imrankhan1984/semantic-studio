@@ -2782,6 +2782,12 @@ EXPECTED OUTPUT
   `.pyc` stale. Smoke step 7 lists the folder before the start and after
   the last request; dropped `-B`, it reports `app/__pycache__`.
 
+  **The credit ships with every copy.** From 1.0.1 the project is under the
+  Apache License 2.0 instead of MIT, because section 4(d) makes anyone who
+  passes the software on carry the author's own notice. That works only if
+  `NOTICE` is there, so the zip and the Docker image both carry it beside
+  `LICENSE`, and tests hold the About panel to both files.
+
   **No zip inside the release zip.** The first trial downloads held two:
   GitHub puts an Actions artifact in a zip of its own, so the download held
   the release zip, and python.org ships its standard library as
