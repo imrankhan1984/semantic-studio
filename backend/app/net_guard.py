@@ -37,7 +37,9 @@ BASIC IDEA
     The second half of the file is rdflib's network chokepoint (D-016). It no
     longer opens connections: it asks the broker for a `jsonld:context` request,
     and records what it received so a stored ontology can be re-parsed later
-    without connecting again.
+    without connecting again. Installing it also turns off rdflib's loading of
+    the addresses a query's FROM names (CF-16), which opens a file:/// address
+    directly and so never reaches that chokepoint.
 
 INPUTS / INPUT SOURCES
     - URLs from the broker, and from rdflib while it parses.
@@ -370,7 +372,8 @@ def guarded_urlopen(request) -> addinfourl:
 
 
 def install_rdflib_guard() -> None:
-    """Route every request rdflib makes through ``guarded_urlopen``.
+    """Route every request rdflib makes through ``guarded_urlopen``, and stop
+    it loading what a query's FROM names.
 
     rdflib reads the network in exactly one place, ``_networking._urlopen``,
     called from the two ``URLInputSource`` sites in ``rdflib/parser.py``. Both
@@ -381,9 +384,17 @@ def install_rdflib_guard() -> None:
     cost and is recorded as decision D-016. A test asserts the attribute still
     exists, so an rdflib upgrade that moves it fails the suite rather than
     silently removing the guard.
+
+    The second switch is rdflib's own, public one. On a ConjunctiveGraph, which
+    every merged view is, a SPARQL query's FROM makes rdflib parse the address,
+    and a ``file:///`` address is opened with ``open``, never ``_urlopen``. The
+    query gate refuses FROM first (sparql_exec._prepare); this holds if that
+    ever changes (CF-16). A test asserts rdflib still reads the switch.
     """
     import rdflib._networking
     import rdflib.parser
+    import rdflib.plugins.sparql
 
     rdflib._networking._urlopen = guarded_urlopen
     rdflib.parser._urlopen = guarded_urlopen
+    rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS = False

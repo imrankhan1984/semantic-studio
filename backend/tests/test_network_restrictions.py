@@ -6,7 +6,8 @@ FILE: backend/tests/test_network_restrictions.py
 SUMMARY
     Proves the server will not fetch an address the user could not reach
     themselves. Covers SEC-1 to SEC-5 and MSG-1 of the
-    network-and-resource-limits specification, which is backlog item S-1.
+    network-and-resource-limits specification, which is backlog item S-1, and
+    that a query's FROM reads neither a file nor an address (CF-16).
 
 BASIC IDEA
     A status code is not proof. Every test here runs a real HTTP server on a
@@ -26,6 +27,12 @@ BASIC IDEA
     the first hop looks public, and asserts the second hop was never requested
     of either the transport or the recorder.
 
+    The FROM cases (CF-16) are about a file as much as an address: rdflib
+    itself loads what a query's FROM names when the graph is a merged view.
+    Each writes a marker outside the data folder, asserts the view asked is a
+    MergedView (on a plain graph rdflib ignores FROM, and the test would prove
+    nothing), and asserts the marker is absent from the answer.
+
 INPUTS / INPUT SOURCES
     - A ThreadingHTTPServer bound to 127.0.0.1 on an ephemeral port.
     - The FastAPI app, driven in-process by TestClient.
@@ -38,6 +45,8 @@ EXPECTED OUTPUT
 """
 
 import ipaddress
+import os
+import sys
 import threading
 import time
 import tracemalloc
@@ -46,12 +55,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 import pytest
+import rdflib
+import rdflib.parser
+import rdflib.plugins.sparql
 from fastapi.testclient import TestClient
 
-from app import net_guard
+from app import imports as imports_mod
+from app import net_guard, settings
+from app.editing import editing_service
 from app.main import app
 from app.net_guard import ALL_REFUSAL_MESSAGES, BlockedAddress
 from app.network_broker import broker
+from app.routers.ontologies import _get_or_404
+from app.sparql_exec import FROM_REFUSED_DETAIL
 from app.store import ParseError, parse_rdf
 
 client = TestClient(app, base_url="http://localhost", headers={"X-Semantic-Studio": "1"})
@@ -515,3 +531,173 @@ def test_refusal_messages_name_a_next_step_and_stay_calm():
     detail = r.json()["detail"]
     assert "Local file tab" in detail
     assert not any(word in detail.lower() for word in forbidden)
+
+
+# ---------------------------------------------------------------------------
+# CF-16: a query's FROM. The query decides what rdflib loads, and rdflib loads
+# it itself, a file as readily as a web address, whenever the graph is a
+# ConjunctiveGraph -- which every merged view is. Two locks, each tested with
+# the other out of its way: the refusal in sparql_exec._prepare, and
+# SPARQL_LOAD_GRAPHS off in install_rdflib_guard.
+# ---------------------------------------------------------------------------
+
+MARKER = "outside-the-app-marker"
+PROV = "http://www.w3.org/ns/prov#"
+
+
+@pytest.fixture
+def outside(tmp_path):
+    """A file the app was never given, as the IRI a query would name it by."""
+    path = tmp_path / "outside.ttl"
+    path.write_text(f'<http://example.org/out> <http://example.org/says> "{MARKER}" .', encoding="utf-8")
+    return path.as_uri()
+
+
+@pytest.fixture
+def no_open_projects():
+    yield
+    editing_service.close_all()
+
+
+def _library_with_an_import() -> str:
+    data = (
+        "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+        f"<http://example.org/own> a owl:Ontology ; owl:imports <{PROV}> .\n"
+        "<http://example.org/own#Thing> a owl:Class .\n"
+    )
+    response = client.post("/api/ontologies/upload", files={"file": ("own.ttl", data.encode(), "text/turtle")})
+    assert response.status_code == 200, response.text
+    oid = response.json()["id"]
+    assert client.post(f"/api/ontologies/{oid}/imports/resolve").status_code == 200
+    return oid
+
+
+def _open_project() -> str:
+    response = client.post(
+        "/api/projects",
+        json={"name": "Yard", "template": "small", "baseIri": "http://example.org/yard#", "prefix": "yard"},
+    )
+    assert response.status_code == 200, response.text
+    pid = response.json()["id"]
+    assert client.post(f"/api/projects/{pid}/open").status_code == 200
+    return pid
+
+
+def _project_with_an_import() -> str:
+    pid = _open_project()
+    response = client.post(
+        f"/api/projects/{pid}/documents/model/commands",
+        json={"command": "AddVocabulary", "args": {"iri": PROV, "prefix": "prov"}},
+    )
+    assert response.status_code == 200, response.text
+    return f"{pid}-model"
+
+
+def _project_with_two_files() -> str:
+    pid = _open_project()
+    response = client.post(f"/api/projects/{pid}/documents", json={"role": "ontology", "name": "parts"})
+    assert response.status_code == 200, response.text
+    return f"{pid}-model"
+
+
+MERGED = {
+    "library, imports on": (_library_with_an_import, True),
+    "project of one file, imports on": (_project_with_an_import, True),
+    "project of two files, imports off": (_project_with_two_files, False),
+}
+
+FROM_FORMS = {
+    "FROM": "SELECT ?s ?o FROM <{iri}> WHERE {{ ?s ?p ?o }}",
+    "FROM NAMED": "SELECT ?s ?o FROM NAMED <{iri}> WHERE {{ GRAPH ?g {{ ?s ?p ?o }} }}",
+}
+
+
+def _merged_entry(kind: str) -> tuple[str, dict]:
+    make, imports = MERGED[kind]
+    oid = make()
+    view = imports_mod.view_graph(_get_or_404(oid), imports, settings.parse_timeout())
+    assert isinstance(view, imports_mod.MergedView), "rdflib ignores FROM on this graph; the test proves nothing"
+    return oid, {"imports": "true" if imports else "false"}
+
+
+@pytest.mark.parametrize("form", FROM_FORMS)
+@pytest.mark.parametrize("kind", MERGED)
+def test_from_never_reads_a_file_outside_the_app(kind, form, outside, no_open_projects):
+    oid, params = _merged_entry(kind)
+    query = FROM_FORMS[form].format(iri=outside)
+    response = client.post(f"/api/ontologies/{oid}/sparql", params=params, json={"query": query})
+    assert MARKER not in response.text, "the query read a file outside the app"
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == FROM_REFUSED_DETAIL
+
+
+@pytest.mark.parametrize("form", FROM_FORMS)
+def test_from_a_web_address_is_refused_and_never_contacted(form, recorder):
+    oid, params = _merged_entry("library, imports on")
+    query = FROM_FORMS[form].format(iri=_url(recorder))
+    response = client.post(f"/api/ontologies/{oid}/sparql", params=params, json={"query": query})
+    assert recorder.requests == [], "rdflib asked for the FROM address"
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == FROM_REFUSED_DETAIL
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a share is only opened by a path on Windows")
+@pytest.mark.parametrize("iri", [
+    "file://server/share/x.ttl",
+    "file:////server/share/x.ttl",
+    "//server/share/x.ttl",
+])
+def test_from_a_network_share_is_refused_before_anything_is_opened(iri, monkeypatch):
+    """Opening \\\\server\\share is an SMB connection past the broker. The two
+    calls rdflib would make are replaced, so no share is contacted whether the
+    query is refused or not, and both must have been left alone."""
+    oid, params = _merged_entry("library, imports on")
+    touched = []
+    really_exists = os.path.exists
+
+    def exists(path):
+        if "server" in str(path):
+            touched.append(("exists", str(path)))
+            return False
+        return really_exists(path)
+
+    def opened(path, *args, **kwargs):
+        touched.append(("open", str(path)))
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(os.path, "exists", exists)
+    monkeypatch.setattr(rdflib.parser, "open", opened, raising=False)
+    query = FROM_FORMS["FROM"].format(iri=iri)
+    response = client.post(f"/api/ontologies/{oid}/sparql", params=params, json={"query": query})
+    assert touched == []
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == FROM_REFUSED_DETAIL
+
+
+def _two_graphs():
+    one = rdflib.Graph().parse(data="<http://example.org/a> <http://example.org/says> 'a' .", format="turtle")
+    two = rdflib.Graph().parse(data="<http://example.org/b> <http://example.org/says> 'b' .", format="turtle")
+    return imports_mod.MergedView([one, two])
+
+
+@pytest.mark.parametrize("form", FROM_FORMS)
+def test_rdflib_itself_never_loads_a_from_address(form, outside):
+    """Lock 2 on its own: straight to the view, past _prepare."""
+    view = _two_graphs()
+    assert len(list(view.query("SELECT ?s WHERE { ?s ?p ?o }"))) == 2
+    rows = [str(term) for row in view.query(FROM_FORMS[form].format(iri=outside)) for term in row]
+    assert MARKER not in rows
+
+
+def test_rdflib_graph_loading_is_switched_off():
+    """As UNIT-4 does for _urlopen: an rdflib that moves or renames the switch
+    fails here, where setting it would silently do nothing. The attribute is
+    looked for in rdflib's own source, since the guard's assignment would
+    create it."""
+    source = open(rdflib.plugins.sparql.__file__, encoding="utf-8").read()
+    assert "\nSPARQL_LOAD_GRAPHS = " in source
+    from rdflib.plugins.sparql import sparql as evaluation
+
+    reader = open(evaluation.__file__, encoding="utf-8").read()
+    assert "rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS" in reader
+    assert rdflib.plugins.sparql.SPARQL_LOAD_GRAPHS is False

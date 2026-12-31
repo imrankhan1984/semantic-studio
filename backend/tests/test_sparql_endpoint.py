@@ -14,6 +14,9 @@ SUMMARY
     timeout fires is never hit by a stale stop (D-108), and the
     schema/query-node/saved-query endpoints behave.
     SERVICE to a public endpoint (D-069) is test_sparql_service.py's.
+    A FROM clause is refused however it is written, on a plain graph too, and
+    the word FROM elsewhere in a query is not one (CF-16); that nothing is
+    read is test_network_restrictions.py's.
 
 BASIC IDEA
     Uploads the demo ontology through the HTTP layer, then runs known queries
@@ -53,6 +56,7 @@ from app.main import app
 from app.sparql_service import NOT_PUBLIC_DETAIL
 from app.sparql_exec import (
     DEEP_QUERY_REFUSED_DETAIL,
+    FROM_REFUSED_DETAIL,
     MAX_ALGEBRA_DEPTH,
     SERVICE_NODE_NAME,
     QueryError,
@@ -802,3 +806,55 @@ def test_a_stop_lost_in_a_finaliser_is_sent_again(graph, monkeypatch):
     assert swallowing.swallowed == 1
     # Stopped by a later stop, it does not keep its key.
     assert execute_select(graph, PLANETS, key="swallowed")["rowCount"] > 0
+
+
+# ---------------------------------------------------------------------------
+# CF-16: a FROM clause is refused, read from the algebra. The file and address
+# cases, on merged views, are test_network_restrictions.py's.
+# ---------------------------------------------------------------------------
+
+
+def test_the_from_sentence_is_the_one_agreed():
+    assert FROM_REFUSED_DETAIL == (
+        "This query uses FROM, which reads data from another address. "
+        "Queries here run on the ontology you have open. "
+        "Remove the FROM clause and run it again."
+    )
+
+
+@pytest.mark.parametrize("query", [
+    # A plain single graph: rdflib ignores FROM there, and answered from the
+    # open ontology as if the clause had been obeyed.
+    "SELECT ?s FROM <http://example.org/other> WHERE { ?s ?p ?o }",
+    "SELECT ?s FROM NAMED <http://example.org/other> WHERE { ?s ?p ?o }",
+    "SELECT ?s fr\\u006Fm <http://example.org/other> WHERE { ?s ?p ?o }",
+    "PREFIX e: <http://example.org/> SELECT ?s FROM e:x WHERE { ?s ?p ?o }",
+    "SELECT ?s FROM<http://example.org/other>{ ?s ?p ?o }",
+    "SELECT ?s # a comment\nfrom # another\n<http://example.org/other> WHERE { ?s ?p ?o }",
+])
+def test_from_is_refused_however_it_is_written(ontology_id, query):
+    response = client.post(f"/api/ontologies/{ontology_id}/sparql", json={"query": query})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == FROM_REFUSED_DETAIL
+
+
+@pytest.mark.parametrize("query", [
+    "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o != 'FROM <http://example.org/other>') } LIMIT 1",
+    "SELECT ?s # FROM <http://example.org/other>\nWHERE { ?s ?p ?o } LIMIT 1",
+    "SELECT ?from WHERE { ?from ?p ?o } LIMIT 1",
+])
+def test_the_word_from_elsewhere_is_not_a_from_clause(ontology_id, query):
+    response = client.post(f"/api/ontologies/{ontology_id}/sparql", json={"query": query})
+    assert response.status_code == 200, response.text
+    assert response.json()["rowCount"] == 1
+
+
+def test_from_is_refused_before_a_service_host_is_asked_about(ontology_id):
+    """The 400, never the 409: nobody approves a host for a query that cannot run."""
+    service = "SERVICE <https://query.wikidata.org/sparql> { ?s ?p ?o }"
+    url = f"/api/ontologies/{ontology_id}/sparql"
+    # The control: without FROM this very query is the one that asks.
+    assert client.post(url, json={"query": f"SELECT ?s WHERE {{ {service} }}"}).status_code == 409
+    response = client.post(url, json={"query": f"SELECT ?s FROM <http://example.org/other> WHERE {{ {service} }}"})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"] == FROM_REFUSED_DETAIL

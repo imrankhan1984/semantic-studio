@@ -14,6 +14,9 @@ BASIC IDEA
     so the safety rails are enforced here rather than assumed:
       * only SELECT is accepted (CONSTRUCT/DESCRIBE/ASK are rejected, and
         UPDATE syntax fails to parse as a query at all);
+      * a FROM or FROM NAMED clause is refused, read from the parsed algebra:
+        rdflib would load the address itself, a file included, past the broker
+        (CF-16);
       * every SERVICE block is found at any nesting depth and handed to
         sparql_service, which refuses a variable endpoint, a non-public one or
         more than five blocks, and asks the user about every host before
@@ -262,9 +265,19 @@ def find_services(node, depth: int = 0) -> list:
     return found
 
 
+# What a query with a FROM clause is told (CF-16). One sentence for every
+# graph: on a plain one rdflib ignores the clause, and rows from the open
+# ontology would pass for rows from the address the query named.
+FROM_REFUSED_DETAIL = (
+    "This query uses FROM, which reads data from another address. "
+    "Queries here run on the ontology you have open. "
+    "Remove the FROM clause and run it again."
+)
+
+
 def _prepare(query: str):
-    """Parse ``query``, refuse anything but a SELECT, and plan its SERVICE
-    blocks. Returns (prepared query, ServicePlan or None)."""
+    """Parse ``query``, refuse anything but a SELECT with no FROM clause, and
+    plan its SERVICE blocks. Returns (prepared query, ServicePlan or None)."""
     try:
         # The SERVICE blocks are read from the text rdflib actually parses:
         # parseQuery expands \uXXXX escapes first, so scanning the raw query
@@ -293,6 +306,14 @@ def _prepare(query: str):
             "Only SELECT queries can be executed here. "
             "Updates and other query forms are not supported."
         )
+    # FROM and FROM NAMED name data to query instead of the open ontology, and
+    # on a merged view rdflib loads that address itself, file:/// included,
+    # past the broker (CF-16). Read from the algebra, so an escape, a prefixed
+    # name or a comment hides nothing. Before the SERVICE plan, so nobody is
+    # asked to approve a host for a query that cannot run. net_guard turns
+    # rdflib's loading off as well; neither lock relies on the other.
+    if prepared.algebra.datasetClause:
+        raise QueryError(FROM_REFUSED_DETAIL)
     # SELECT-only is not enough on its own: a SERVICE clause is legal inside a
     # SELECT and makes the server call the address the query names. Each one
     # is found here and planned -- endpoint checked, text fixed -- so nothing
@@ -348,9 +369,9 @@ def prepare_select(query: str):
     """Parse ``query`` and reject anything that is not a SELECT this
     application may run. Returns the prepared query; raises QueryError.
 
-    This is the security gate. A SERVICE block passes it only as a fixed,
-    public endpoint, and passing it sends nothing: every host is still asked
-    about before the query runs.
+    This is the security gate. A FROM clause never passes it (CF-16). A
+    SERVICE block passes it only as a fixed, public endpoint, and passing it
+    sends nothing: every host is still asked about before the query runs.
     """
     return _prepare(query)[0]
 
