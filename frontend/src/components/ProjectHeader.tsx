@@ -61,6 +61,7 @@ import { addShapesDocument, getLanguageReport } from "../api";
 import DescriptionDialog from "./DescriptionDialog";
 import { validLanguageTag } from "../projects/form";
 import { filePath } from "../files/tree";
+import { waitingWords } from "../proposalWords";
 import {
   STATUS_WORDS,
   activeDocument,
@@ -84,6 +85,8 @@ interface Props {
   onTurtle?: () => void;
   /** Review my model (model-review 5.1). */
   onReview?: () => void;
+  /** Agents' proposals that wait for a decision; none, no button. */
+  proposals?: { waiting: number; onOpen: () => void };
   canvas?: { on: boolean; onToggle: () => void } | null;
 }
 
@@ -111,6 +114,7 @@ export default function ProjectHeader({
   onSaveCopy,
   onTurtle,
   onReview,
+  proposals,
   canvas = null,
 }: Props) {
   const state = useProjectStore();
@@ -315,6 +319,11 @@ export default function ProjectHeader({
           title="Is it consistent, does it answer its questions, is it well designed, is its data valid?"
         >
           Review
+        </button>
+      )}
+      {proposals && proposals.waiting > 0 && (
+        <button className="primary" onClick={proposals.onOpen} title="What an agent proposes, for you to decide">
+          {waitingWords(proposals.waiting)}
         </button>
       )}
 

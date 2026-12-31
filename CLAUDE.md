@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2714 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2413 tests, vitest
+cd backend  && python -m pytest tests    # 2753 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2417 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -269,8 +269,10 @@ backend/app/
   agent_access.py    Which AI agents may use the app and what of it (D-145): each
                      agent's key kept as its SHA-256, the projects and the
                      library opened to agents, what they did lately
-  agent_tools.py     The agents' ten tools, all reading, and the four ready-made
+  agent_tools.py     The agents' twelve tools, ten reading and two for proposals, and the five ready-made
                      tasks; every answer with file text marks it as data
+  proposals.py       What agents want to change (D-146): tried on a copy, its
+                     effect told, kept in .proposals/, accepted by a person only
   agent_bridge.py    For agents that only start programs: stdin to /mcp on
                      127.0.0.1; standard library only, imports nothing of app
   review.py          Review my model (D-144): the reasoner, the questions, the
@@ -340,6 +342,8 @@ frontend/src/
                      table both sides test), the tree's order and words
                      (tree.ts), and the tab strip's rows and the remembered
                      tabs (tabs.ts, D-132)
+  proposalWords.ts   The Proposals page's words (D-146); useWaitingProposals.ts
+                     asks for the count every five seconds
   agentWords.ts      Settings → Agents' words, the privacy sentence first (D-145)
   connectionWords.ts Settings → Network's Connection words: the system proxy,
                      the trust, the file, and what a Save sends (D-123)
@@ -621,6 +625,10 @@ leaves one behind.
 - `/mcp` is past `local_guard`'s client-header rule and nothing else is: Host and Origin still hold there, and the agent's key stands in the header's place, asked before the body is read (D-145). [Agent door]
 - What is closed to agents answers in the same words as what does not exist; a new tool finds its ontology through `_find` or `_project`. [Agent door]
 - No agent tool opens the network or changes a model: `SERVICE` is refused, and approvals stay a person's. [Agent door]
+- `agent_tools.py` reaches `proposals.submit` and `listing` alone; `accept`, `refuse` and `set_locked` are the page's, and `test_proposals.py` scans for any other use (D-146). [Proposals]
+- An effect is worked out on a copy with an `EditingService` and an id of its own, never on the open project; `review.run` takes that service. [Proposals]
+- A lock is judged by what is stated about the term before and after on the copy, never by the terms the changes name: removing a parent moves its children. [Proposals]
+- Accepting tries the kept changes on a copy, then on the project, and undoes what it made if one fails: all or none. [Proposals]
 - The protocol is written in `routers/agents.py`; its judge is the official client in `test_agent_access.py`, a development dependency only, in both versions. [Agent door]
 - A tool's answer that carries text from a file carries `NOTE`, and is capped with what was left out said. [Agent door]
 - An answer's words are for a person as well: a refusal says what to do next. [Agent door]

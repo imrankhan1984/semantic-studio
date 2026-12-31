@@ -4033,3 +4033,29 @@ EXPECTED OUTPUT
   **The bridge imports nothing of the application**, so an agent can start it
   by its path from any folder; smoke step 10 does, with the bundled Python.
 
+
+- **Proposals** (2026-12-31, spec `agent-proposals`, D-146). An agent names
+  changes; a person decides.
+
+  **Fifteen words, not sixty commands.** An agent offered every command picks
+  the wrong one. Each `do` becomes one of `editing.py`'s own commands, so its
+  rules and refusals are a person's, and nothing here writes a statement.
+
+  **The effect comes from a copy.** The project's text as it stands is opened
+  in a temporary folder by a second `EditingService`, reviewed, changed and
+  reviewed again. Its id differs, so the reasoning service, one per process,
+  never mixes the two. A Small project takes under half a second; a large one
+  pays for two reasoning runs.
+
+  **What newly becomes true of old terms** is shown apart from what breaks: one
+  statement (*Party is a kind of Company*) can move everything under it and
+  break nothing.
+
+  **A lock judged by names missed two ways in.** Removing a locked term's
+  parent rewrites the locked term, and *the other way round* writes on the
+  other relationship. So the statements about it are compared, rules included.
+  A rename by the person carries the lock over.
+
+  **What it does not stop.** A program running as the person can call the
+  page's own routes or edit the files; no key inside the application can
+  change that, and `docs/agents.md` says so.

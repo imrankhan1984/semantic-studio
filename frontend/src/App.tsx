@@ -262,7 +262,10 @@ import QueryPanel from "./components/QueryPanel";
 import SearchBox from "./components/SearchBox";
 import SourceView from "./components/SourceView";
 import ChecksView from "./components/ChecksView";
+import ProposalsView from "./components/ProposalsView";
 import ReviewView from "./components/ReviewView";
+import { proposalsTab } from "./proposalWords";
+import { useWaitingProposals } from "./useWaitingProposals";
 import type { CheckFinding } from "./api";
 import type { Destination } from "./checks/report";
 import {
@@ -1622,7 +1625,15 @@ export default function App() {
   // The design checks (design-checks 5.4, 5.9). A project document's View is
   // its Turtle editor, so the switch for it lives here; the editor stays
   // mounted, hidden, so nothing typed is lost to a look at the report.
-  const [projectPane, setProjectPane] = useState<"turtle" | "checks" | "review">("turtle");
+  const [projectPane, setProjectPane] = useState<"turtle" | "checks" | "review" | "proposals">("turtle");
+  const [waitingProposals, setWaitingProposals] = useWaitingProposals(openProjectSummary?.id ?? null);
+  const showProposals = useCallback(() => {
+    guardEditor(() => {
+      setSourceTarget(null);
+      setProjectPane("proposals");
+      setMode("view");
+    });
+  }, [guardEditor]);
   // Each press of Review is a review of its own: the view is keyed on it.
   const [reviewRun, setReviewRun] = useState(0);
   const startReview = useCallback(() => {
@@ -2513,6 +2524,7 @@ export default function App() {
                   onPickMode("view");
                 }}
                 onReview={startReview}
+                proposals={{ waiting: waitingProposals, onOpen: showProposals }}
                 canvas={editingModel ? { on: canvasOn, onToggle: toggleCanvas } : null}
               />
             ) : active ? (
@@ -2953,6 +2965,13 @@ export default function App() {
                   >
                     Review
                   </button>
+                  <button
+                    className={projectPane === "proposals" ? "mode-tab active" : "mode-tab"}
+                    aria-pressed={projectPane === "proposals"}
+                    onClick={() => projectPane !== "proposals" && showProposals()}
+                  >
+                    {proposalsTab(waitingProposals)}
+                  </button>
                 </div>
                 <div className="project-view-body" hidden={projectPane !== "turtle"}>
                   <TurtleEditor
@@ -2974,6 +2993,17 @@ export default function App() {
                     ownBase={openProjectSummary.baseIri}
                     onOpen={openFromChecks}
                     onQuestions={() => onPickMode("query")}
+                  />
+                )}
+                {projectPane === "proposals" && (
+                  <ProposalsView
+                    key={openProjectSummary.id}
+                    projectId={openProjectSummary.id}
+                    revision={modelRevision}
+                    waiting={waitingProposals}
+                    onWaiting={setWaitingProposals}
+                    onChanged={() => projectStore.reload()}
+                    onUnlock={(iri) => projectStore.setLocked(iri, false)}
                   />
                 )}
                 {projectPane === "checks" && activeId && (

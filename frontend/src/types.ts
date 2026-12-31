@@ -1104,6 +1104,8 @@ export interface ProjectSummary {
   // The kind of class the last new one was made as (attribute-reuse 5.6,
   // D-117), the next form's default; null until one differed from OWL.
   classType?: ClassType | null;
+  // Terms agents may not change (agent-proposals 5.6).
+  locked?: string[];
   // The reference ontologies chosen at creation (reference-ontologies 5.4),
   // a record only: what puts one in use is its prefix in the file.
   references?: string[];

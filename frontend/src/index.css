@@ -8200,3 +8200,51 @@ kbd {
 .detail-file .link-btn {
   margin-left: 4px;
 }
+
+/* Agents' proposals (agent-proposals 5.4). */
+.proposal {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.proposal h4,
+.proposal h5 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.proposal-changes {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proposal-changes label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.proposal-effect {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border);
+}
+
+.proposal-contradicts {
+  border-left-color: var(--error);
+}
+
+.proposal-effect ul {
+  margin: 4px 0 8px;
+  padding-left: 18px;
+}
+
+.proposal input[id$="-note"] {
+  display: block;
+  width: min(100%, 520px);
+  margin-top: 4px;
+}

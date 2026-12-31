@@ -141,5 +141,9 @@ def test_only_the_command_and_apply_routes_call_the_mutators():
                 ):
                     callers.setdefault(f"{path.name}:{function.name}", set()).add(node.attr)
     assert callers, "found no caller at all, so the check is not looking"
+    # An accepted proposal runs the same commands (agent-proposals 5.5,
+    # D-146); submit, the one an agent reaches, is not among them.
+    assert {k for k in callers if k.startswith("proposals.py")} == {"proposals.py:accept"}
+    callers = {k: v for k, v in callers.items() if not k.startswith("proposals.py")}
     assert {key.split(":")[0] for key in callers} == {"projects.py"}
     assert {key.split(":")[1] for key in callers} == ALLOWED_ROUTES

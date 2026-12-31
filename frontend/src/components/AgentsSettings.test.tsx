@@ -41,7 +41,7 @@ vi.mock("../api", () => ({
   },
   setAgentsEnabled: async (on: boolean) => void (state.enabled = on),
   setAgentLibrary: async (on: boolean) => void (state.library = on),
-  setAgentProject: async (id: string, mode: "off" | "read") => {
+  setAgentProject: async (id: string, mode: "off" | "read" | "propose") => {
     if (refuse) throw new Error("There is no such project or document.");
     calls.push(`${id} ${mode}`);
     state.projects[0].mode = mode;
@@ -65,13 +65,15 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const open = async () => act(async () => void render(<AgentsSettings />));
+const choose = async (value: string) =>
+  act(async () => void fireEvent.change(screen.getByLabelText("Shop"), { target: { value } }));
 const press = async (el: HTMLElement) => act(async () => void fireEvent.click(el));
 
 it("says where what is read goes before anything is switched on", async () => {
   await open();
   expect(screen.getByText(PRIVACY)).toBeTruthy();
   expect((screen.getByLabelText("Let connected agents in") as HTMLInputElement).checked).toBe(false);
-  expect((screen.getByLabelText("Shop") as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByLabelText("Shop") as HTMLSelectElement).value).toBe("off");
   expect((screen.getByLabelText("Every ontology in my library") as HTMLInputElement).checked).toBe(false);
   expect(screen.getByText(/Claude: review_model on Shop \(refused or failed\)/)).toBeTruthy();
 });
@@ -87,14 +89,14 @@ it("shows a key once, moves focus to it, and never again once it is put away", a
   expect(screen.queryByText("claude mcp add KEY")).toBeNull();
 });
 
-it("shows what the server holds: a refused change leaves the box as it was", async () => {
+it("shows what the server holds: a refused change leaves the choice as it was", async () => {
   await open();
-  await press(screen.getByLabelText("Shop"));
-  expect(calls).toEqual(["prj-1 read"]);
-  expect((screen.getByLabelText("Shop") as HTMLInputElement).checked).toBe(true);
+  await choose("propose");
+  expect(calls).toEqual(["prj-1 propose"]);
+  expect((screen.getByLabelText("Shop") as HTMLSelectElement).value).toBe("propose");
   refuse = true;
-  await press(screen.getByLabelText("Shop"));
-  expect((screen.getByLabelText("Shop") as HTMLInputElement).checked).toBe(true);
+  await choose("off");
+  expect((screen.getByLabelText("Shop") as HTMLSelectElement).value).toBe("propose");
   expect(screen.getByRole("alert").textContent).toContain("There is no such project");
 });
 

@@ -254,6 +254,9 @@ TRASH_DIR = ".trash"
 # under `imports/` instead of raw, and duplicate skips it as it skips `.git`.
 # Must equal dependencies.PINS_DIR.
 PINS_DIR = ".pins"
+# Agents' proposals and what a person decided (agent-proposals 5.1): theirs
+# and this computer's, so never exported and never copied with the project.
+PROPOSALS_DIR = ".proposals"
 # The registry of projects in folders the person chose (projects-anywhere
 # 5.1, D-134), in the data folder. Only this module reads or writes it;
 # test_project_locations.py's scan holds every other module to that.
@@ -836,7 +839,10 @@ def _model_text(manifest: dict, file: str, role: str) -> str:
 class ProjectStore:
     """Every project on disk, and the manifests that describe them."""
 
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, aside: bool = False) -> None:
+        """`aside` is a store for a copy (proposals.py): the folder chooser
+        goes on refusing the application's own data folder, not the copy's."""
+        self.aside = aside
         self.configure(data_dir)
 
     def configure(self, data_dir: Path) -> None:
@@ -850,7 +856,8 @@ class ProjectStore:
         # folder() every route asks costs one stat (Section 10's open ratio).
         self._registry_seen: Optional[tuple] = None
         self._registry_held: dict = {}
-        folders.set_data_dir(Path(data_dir))
+        if not self.aside:
+            folders.set_data_dir(Path(data_dir))
         self._lock = threading.Lock()
         # Each layout as last read or written, by file. Opening a file just
         # replaced costs about 130 ms on Windows while a scanner looks at it
@@ -1104,6 +1111,8 @@ class ProjectStore:
             "classType": manifest.get("classType"),
             # The reference ontologies chosen at creation (reference-
             # ontologies 5.4): a record, never what puts one in use.
+            # Terms agents may not change (agent-proposals 5.6).
+            "locked": locked_iris(manifest),
             "references": manifest.get("references", []),
             # The address pattern (design-checks 5.2): absent for a project
             # made before it or with its own base IRI.
@@ -1943,7 +1952,7 @@ class ProjectStore:
             # carries a version the person did not choose for it.
             return {
                 n for n in names
-                if n in (DRAFT_DIR, TRASH_DIR, PINS_DIR, ".git") or os.path.islink(os.path.join(where, n))
+                if n in (DRAFT_DIR, TRASH_DIR, PINS_DIR, PROPOSALS_DIR, ".git") or os.path.islink(os.path.join(where, n))
                 or _is_junction(Path(where, n))
             }
 
@@ -2016,7 +2025,7 @@ class ProjectStore:
             here = Path(where)
             dirs[:] = [
                 d for d in dirs
-                if not (here == folder and d in (DRAFT_DIR, TRASH_DIR, PINS_DIR, ".git"))
+                if not (here == folder and d in (DRAFT_DIR, TRASH_DIR, PINS_DIR, PROPOSALS_DIR, ".git"))
                 and not os.path.islink(here / d) and not _is_junction(here / d)
             ]
             found += [here / n for n in names if not os.path.islink(here / n)]
@@ -2175,6 +2184,13 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _NAMING_KEYS = {"namespace", "layer", "area", "subject", "type", "dataDomain"}
 _FILE_ROLES = {"model", "shapes", *ROLES}
 LANGUAGES_MAX = 50
+
+
+def locked_iris(manifest: dict) -> list[str]:
+    """The locked terms' addresses; a list the app did not write is read for
+    what it can use."""
+    found = manifest.get("locked")
+    return [i for i in found if isinstance(i, str) and i] if isinstance(found, list) else []
 
 
 def check_manifest(manifest, documents: bool = True) -> None:

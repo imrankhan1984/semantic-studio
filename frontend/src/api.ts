@@ -944,6 +944,79 @@ export function reviewProject(pid: string, imports: boolean): Promise<ReviewResu
   }).then((r) => handle<ReviewResult>(r));
 }
 
+/** An agent's proposal (agent-proposals 5.3): what it wants changed, what
+ *  that would do, and what a person decided. */
+export interface Proposal {
+  id: string;
+  status: "waiting" | "accepted" | "refused";
+  by: string;
+  at: string;
+  title: string;
+  reason: string;
+  changes: { sentence: string; why: string; accepted?: boolean }[];
+  effect: {
+    breaks: string[];
+    breaksTotal: number;
+    contradicts: boolean;
+    fixes: string[];
+    fixesTotal: number;
+    follows: string[];
+    followsTotal: number;
+    revision: number;
+  };
+  problem?: string;
+  decidedAt?: string;
+  note?: string;
+}
+
+export interface ProposalList {
+  waiting: Proposal[];
+  decided: Proposal[];
+  locked: { iri: string; name: string }[];
+  revision: number;
+}
+
+const proposalsOf = (pid: string) => `/api/projects/${encodeURIComponent(pid)}/proposals`;
+
+export function getProposals(pid: string): Promise<ProposalList> {
+  return send(proposalsOf(pid)).then((r) => handle<ProposalList>(r));
+}
+
+export function countProposals(pid: string): Promise<{ waiting: number }> {
+  return send(`${proposalsOf(pid)}/waiting`).then((r) => handle<{ waiting: number }>(r));
+}
+
+export function checkProposal(pid: string, id: string): Promise<Proposal> {
+  return send(`${proposalsOf(pid)}/${encodeURIComponent(id)}/check`, { method: "POST", headers: CLIENT_HEADER }).then(
+    (r) => handle<Proposal>(r),
+  );
+}
+
+export function acceptProposal(pid: string, id: string, keep: number[], note: string): Promise<{ proposal: Proposal }> {
+  return send(`${proposalsOf(pid)}/${encodeURIComponent(id)}/accept`, {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ keep, note: note || null }),
+  }).then((r) => handle<{ proposal: Proposal }>(r));
+}
+
+export function refuseProposal(pid: string, id: string, note: string): Promise<Proposal> {
+  return send(`${proposalsOf(pid)}/${encodeURIComponent(id)}/refuse`, {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ note: note || null }),
+  }).then((r) => handle<Proposal>(r));
+}
+
+/** Lock a term against agents, or unlock it (agent-proposals 5.6). */
+export function lockTerm(pid: string, iri: string, locked: boolean): Promise<{ locked: string[] }> {
+  return send(`/api/projects/${encodeURIComponent(pid)}/locked`, {
+    method: "PUT",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ iri, locked }),
+  }).then((r) => handle<{ locked: string[] }>(r));
+}
+
 /** Set a check's finding on a term aside, or bring it back with null. */
 export function putSetAside(pid: string, check: string, iri: string, reason: string | null): Promise<unknown> {
   return send(`/api/projects/${encodeURIComponent(pid)}/set-aside`, {
@@ -1818,11 +1891,14 @@ export interface AgentActivity {
   ok: boolean;
 }
 
+/** Propose reads too; no mode lets an agent change a model (D-146). */
+export type AgentMode = "off" | "read" | "propose";
+
 export interface AgentsState {
   enabled: boolean;
   library: boolean;
   agents: { id: string; name: string; createdAt: string; lastUsedAt: string | null }[];
-  projects: { id: string; name: string; mode: "off" | "read" }[];
+  projects: { id: string; name: string; mode: AgentMode }[];
   activity: AgentActivity[];
   tools: { name: string; about: string }[];
 }
@@ -1863,7 +1939,7 @@ export function setAgentLibrary(allowed: boolean): Promise<unknown> {
   );
 }
 
-export function setAgentProject(pid: string, mode: "off" | "read"): Promise<unknown> {
+export function setAgentProject(pid: string, mode: AgentMode): Promise<unknown> {
   return send(`/api/agents/projects/${encodeURIComponent(pid)}`, {
     method: "PUT",
     headers: JSON_WRITE,

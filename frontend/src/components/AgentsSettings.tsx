@@ -32,12 +32,14 @@ import {
   setAgentLibrary,
   setAgentProject,
   setAgentsEnabled,
+  type AgentMode,
   type AgentSetup,
   type AgentsState,
 } from "../api";
 import {
   INTRO,
   KEY_ONCE,
+  MODES,
   NOTHING_YET,
   NO_AGENTS,
   NO_PROJECTS,
@@ -168,19 +170,27 @@ export default function AgentsSettings() {
       </section>
 
       <section className="settings-section" aria-labelledby="agents-open-heading">
-        <h3 id="agents-open-heading">What agents may read</h3>
+        <h3 id="agents-open-heading">What agents may do</h3>
         <p className="hint">{PROJECT_HINT}</p>
         {state.projects.length === 0 && <p className="hint">{NO_PROJECTS}</p>}
         <ul className="agents-list">
           {state.projects.map((project) => (
             <li key={project.id}>
               <label>
-                <input
-                  type="checkbox"
-                  checked={project.mode !== "off"}
-                  onChange={() => void change(() => setAgentProject(project.id, project.mode === "off" ? "read" : "off"))}
-                />
                 <span>{project.name}</span>
+                <select
+                  value={project.mode}
+                  onChange={(e) => {
+                    const mode = e.target.value as AgentMode;
+                    void change(() => setAgentProject(project.id, mode));
+                  }}
+                >
+                  {MODES.map((mode) => (
+                    <option key={mode.id} value={mode.id}>
+                      {mode.label}
+                    </option>
+                  ))}
+                </select>
               </label>
             </li>
           ))}

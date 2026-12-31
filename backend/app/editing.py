@@ -246,6 +246,7 @@ from .graph_builder import (
 from .projects import (
     DOC_ID,
     DRAFT_DIR,
+    locked_iris,
     ProjectStore,
     _replace as _replace_file,
     UnknownDocument,
@@ -4810,6 +4811,7 @@ class EditingService:
                 others = self._rename_elsewhere(document, change)
                 if dry_run:
                     return self._rename_answer(document, change)
+                self._keep_lock(pid, change)
             else:
                 if dry_run:
                     raise CommandError(DRY_RUNS)
@@ -5401,6 +5403,15 @@ class EditingService:
                 result = {"revision": document.ontology.revision, "label": step.label, "state": document.state()}
         self._settle_group_imports(document, step, result)
         return result
+
+    def _keep_lock(self, pid: str, change: Change) -> None:
+        """A renamed term stays locked against agents (agent-proposals 5.6).
+        The old address stays listed too, so undoing the rename keeps it."""
+        old, new = (str(i) for i in change.renamed)
+        if old in locked_iris(self.projects.manifest(pid)):
+            self.projects.edit_manifest(
+                pid, lambda m: m.update(locked=[*(i for i in locked_iris(m) if i != new), new])
+            )
 
     def _settle_group_imports(self, document: OpenDocument, step: Step, result: dict) -> None:
         """After an undo or redo, outside the locks: each touched file's

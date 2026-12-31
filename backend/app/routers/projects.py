@@ -84,7 +84,7 @@ from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import reasoning, references, review, settings, vocabularies
+from .. import proposals, reasoning, references, review, settings, vocabularies
 from ..dependencies import SourceMoved
 from ..editing import (
     AlreadyDefined,
@@ -869,6 +869,78 @@ def set_aside(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
         raise HTTPException(status_code=422, detail="Name the check, the term and why, in at most 500 characters.") from exc
     with _errors():
         return editing_service.set_aside(pid, body.check, body.iri, body.reason)
+
+
+# --- agents' proposals (agent-proposals 5.3, D-146) -----------------------------
+#
+# The page's alone: the agent door has no path here, and no tool that decides.
+
+
+class Decision(BaseModel):
+    keep: Optional[list[int]] = Field(default=None, max_length=proposals.CHANGES_MAX)
+    note: Optional[str] = Field(default=None, max_length=proposals.TEXT_MAX)
+
+
+class Lock(BaseModel):
+    iri: str = Field(min_length=1, max_length=2_000)
+    locked: bool
+
+
+@contextmanager
+def _proposal_errors():
+    try:
+        with _errors():
+            yield
+    except proposals.UnknownProposal as exc:
+        raise HTTPException(status_code=404, detail="There is no such proposal.") from exc
+    except proposals.ProposalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/{pid}/proposals")
+def get_proposals(pid: str) -> dict:
+    with _proposal_errors():
+        return proposals.listing(pid)
+
+
+@router.get("/{pid}/proposals/waiting")
+def waiting_proposals(pid: str) -> dict:
+    """How many wait: what the open page asks every few seconds."""
+    with _proposal_errors():
+        return {"waiting": proposals.waiting(pid)}
+
+
+@router.post("/{pid}/proposals/{proposal}/check")
+def check_proposal(pid: str, proposal: str) -> dict:
+    """The effect again, on the model as it is now."""
+    with _proposal_errors():
+        return proposals.check(pid, proposal)
+
+
+@router.post("/{pid}/proposals/{proposal}/accept")
+def accept_proposal(pid: str, proposal: str, body: Decision) -> dict:
+    with _proposal_errors():
+        return proposals.accept(pid, proposal, body.keep, body.note)
+
+
+@router.post("/{pid}/proposals/{proposal}/refuse")
+def refuse_proposal(pid: str, proposal: str, body: Decision) -> dict:
+    with _proposal_errors():
+        return proposals.refuse(pid, proposal, body.note)
+
+
+@router.put("/{pid}/locked")
+def lock_term(pid: str, body: Annotated[Optional[dict], Body()] = None) -> dict:
+    """Lock a term against agents (5.6). The manifest only: no revision. The
+    project is matched before the body is read, as for set-aside."""
+    with _errors():
+        project_store.folder(pid)
+    try:
+        body = Lock.model_validate(body or {})
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Name the term, and whether it is locked.") from exc
+    with _proposal_errors():
+        return {"locked": proposals.set_locked(pid, body.iri, body.locked)}
 
 
 @router.post("/{pid}/documents/{doc}/undo")
