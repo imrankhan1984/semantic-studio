@@ -292,6 +292,9 @@ class FetchRequest(BaseModel):
 # near 100 KB. Refused by validation (422) before rdflib sees a character.
 class SparqlRequest(BaseModel):
     query: str = Field(max_length=MAX_QUERY_CHARS)
+    # Library ontologies to query together with this one (D-141). Five, as a
+    # first use parses each and the view reads every subject of all of them.
+    also: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=5)
 
 
 # How many entities one /nodes answer draws (query-page-rework 5.2): the
@@ -1155,14 +1158,29 @@ def run_sparql(oid: str, request: SparqlRequest, imports: bool = IMPORTS_PARAM) 
     query -> 400, a timed-out query of this ontology still stopping -> 409
     (D-108). With imports on it runs over the merged view, which is
     read-only by construction, and says how many imported documents it
-    covered, so the results can state what was queried.
+    covered, so the results can state what was queried. With `also` it runs
+    over those library ontologies too (D-141): each one's own file, without
+    its imports, read-only like the rest.
     """
     ontology = _get_or_404(oid)
-    graph = _graph(ontology, imports)
+    base = graph = _graph(ontology, imports)
+    others = []
+    for other_id in dict.fromkeys(request.also):
+        if other_id == oid:
+            continue
+        other = store.library_entry(other_id)
+        if other is None:
+            raise HTTPException(status_code=404, detail="An ontology chosen to query together is no longer in the library.")
+        others.append(other)
+    if others:
+        graph = imports_mod.query_together(ontology, base, others)
     try:
         # The worker takes the read lock itself: held here, the worker would
         # wait on it, and a stopped query would read on after it was let go.
         result = execute_query(graph, request.query, key=oid, reading=ontology.reading)
+        if others:
+            imports_mod.mark_elsewhere(ontology, base, others, result["rows"])
+            result["together"] = [{"id": o.id, "name": o.name} for o in others]
         if imports:
             result["importDocuments"] = imports_service.merged(ontology)["documents"]
         # What the results covered: the switched-on data snapshots, which

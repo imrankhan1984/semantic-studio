@@ -299,6 +299,7 @@ import type {
   VizGraph,
   VizNeighborhood,
 } from "./types";
+import { libraryEntries } from "./home/libraryOrder";
 import { answerSentence, resultIris, sendable, shownOnGraph, undrawnSentence } from "./sparql/resultNodes";
 
 // The modeling canvas (visual-modeling 5.4, D-086): its own chunk, React Flow
@@ -1552,6 +1553,20 @@ export default function App() {
   const exampleQuestions = useMemo(
     () => (active?.source === "example" && active.example ? active.example.questions ?? NO_QUESTIONS : NO_QUESTIONS),
     [active],
+  );
+
+  // The ontologies a query runs over together with the open one (query-
+  // together, Q-5): kept across the pages while that one stays open, and
+  // only those still in the library.
+  const [also, setAlsoFor] = useState<{ id: string | null; ids: string[] }>({ id: null, ids: [] });
+  const setAlso = useCallback((ids: string[]) => setAlsoFor({ id: activeId, ids }), [activeId]);
+  const queryLibrary = useMemo(
+    () => libraryEntries([], ontologies).flatMap((e) => (e.kind === "ontology" && e.id !== activeId ? [e.ontology] : [])),
+    [ontologies, activeId],
+  );
+  const alsoQuery = useMemo(
+    () => (also.id === activeId ? also.ids.filter((id) => queryLibrary.some((o) => o.id === id)) : []),
+    [also, activeId, queryLibrary],
   );
 
   // How many results are on the graph: the rings drawn, for the legend's row
@@ -2917,6 +2932,10 @@ export default function App() {
               questions={exampleQuestions}
               incoming={incomingQuery}
               onIncomingTaken={() => setIncomingQuery(null)}
+              library={queryLibrary}
+              also={alsoQuery}
+              onAlso={setAlso}
+              onOpenElsewhere={(ontologyId, iri) => openTerm({ ontologyId, project: null, doc: null }, iri)}
             />
           ) : mode === "explore" ? (
             // The two halves of the Explore column. Which one shows is decided

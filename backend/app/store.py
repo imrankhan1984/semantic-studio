@@ -707,6 +707,10 @@ class OntologyStore:
         # A loaded ontology, or an open project document, by id.
         return self._items.get(oid) or self._documents.get(oid)
 
+    def library_entry(self, oid: str) -> Optional[Ontology]:
+        """A library ontology by id, and never an open project document."""
+        return self._items.get(oid)
+
     def register_document(self, ontology: Ontology) -> None:
         """Serve an open project document through the ontology endpoints."""
         with self._lock:

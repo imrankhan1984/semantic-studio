@@ -49,6 +49,8 @@ INPUTS / INPUT SOURCES (props)
       drawing it first if the node budget left it out.
     - onViewInSource: follow a result into the raw source text.
     - ontologyTriples: size gate for the auto-preview.
+    - library / also / onAlso / onOpenElsewhere: the ontologies queried
+      together with this one, and where a result of theirs opens (Q-5).
     - includeImports / importsCount: whether queries run over the ontology
       and its resolved imports (external-access Stage 2), and over how many
       imported documents. The panel states which, in text (AC-20).
@@ -101,6 +103,7 @@ import type {
   EmbeddedQuery,
   ExampleQuestion,
   SavedQuery,
+  OntologySummary,
   SparqlResults,
   Theme,
 } from "../types";
@@ -110,6 +113,7 @@ import PathBar from "./PathBar";
 import type { OpenMenu } from "./PathBar";
 import PredicateMenu from "./PredicateMenu";
 import QueryStart from "./QueryStart";
+import QueryTogether from "./QueryTogether";
 import ResultsTable from "./ResultsTable";
 import SparqlEditor from "./SparqlEditor";
 import SparqlPreview from "./SparqlPreview";
@@ -152,6 +156,13 @@ interface Props {
   /** Called once the incoming text is open (or declined), so it is not
    *  opened again when the panel next mounts. */
   onIncomingTaken?: () => void;
+  /** The other library ontologies, those chosen to be queried together with
+   *  this one, and the change (query-together, Q-5). */
+  library?: OntologySummary[];
+  also?: string[];
+  onAlso?: (ids: string[]) => void;
+  /** Open another ontology with one of its terms selected. */
+  onOpenElsewhere?: (ontologyId: string, iri: string) => void;
 }
 
 /** One of the toolbar's four switches: a toggle button that says whether it
@@ -209,6 +220,8 @@ export function embeddedOptions(query: EmbeddedQuery) {
 }
 
 const NO_QUESTIONS: ExampleQuestion[] = [];
+const NO_LIBRARY: OntologySummary[] = [];
+const NO_ALSO: string[] = [];
 
 /** Above this size a preview is no longer guaranteed to feel immediate. */
 const AUTO_PREVIEW_MAX_TRIPLES = 50000;
@@ -233,6 +246,10 @@ export default function QueryPanel({
   questions = NO_QUESTIONS,
   incoming = null,
   onIncomingTaken,
+  library = NO_LIBRARY,
+  also = NO_ALSO,
+  onAlso,
+  onOpenElsewhere,
 }: Props) {
   const {
     schema,
@@ -401,6 +418,13 @@ export default function QueryPanel({
 
   const scope = queryScopeText(includeImports, importsCount);
 
+  // Every run of this panel, over the ontologies chosen to go together.
+  const ask = useCallback(
+    (id: string, text: string) =>
+      also.length ? runSparql(id, text, includeImports, also) : runSparql(id, text, includeImports),
+    [includeImports, also],
+  );
+
   // An explicit run: Execute, Run, Ctrl+Enter, a starter. Its results
   // frame the graph; an Auto preview's never do.
   const runExplicit = async (text: string) => {
@@ -409,7 +433,7 @@ export default function QueryPanel({
     setRunning(true);
     setError(null);
     try {
-      const answer = await runSparql(ontologyId, text, includeImports);
+      const answer = await ask(ontologyId, text);
       if (run !== latest.current) return;
       setIsPreview(false);
       show(answer, true);
@@ -461,7 +485,7 @@ export default function QueryPanel({
     let cancelled = false;
     const timer = window.setTimeout(() => {
       const run = ++latest.current;
-      runSparql(ontologyId, previewQuery, includeImports)
+      ask(ontologyId, previewQuery)
         .then((res) => {
           if (cancelled || run !== latest.current) return;
           setIsPreview(true);
@@ -476,7 +500,28 @@ export default function QueryPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [inText, autoPreviewable, ontologyId, schema, state, includeImports, show]);
+  }, [inText, autoPreviewable, ontologyId, schema, state, ask, show]);
+
+  // A result only another ontology describes opens there (query-together).
+  // Typed text would go with the ontology it was typed over, so it asks.
+  const openElsewhere = useRef<(term: { id: string }, iri: string) => void>(() => undefined);
+  openElsewhere.current = (source, iri) => {
+    if (inText && textIsDirty() && !window.confirm(DISCARD_TEXT)) return;
+    onOpenElsewhere?.(source.id, iri);
+  };
+  const onPickElsewhere = useCallback(
+    (source: { id: string; name: string }, iri: string) => openElsewhere.current(source, iri),
+    [],
+  );
+
+  // Add PREFIX knows the chosen ontologies' prefixes too; the open one's win.
+  const knownPrefixes = useMemo(
+    () => ({
+      ...Object.assign({}, ...library.filter((o) => also.includes(o.id)).map((o) => o.namespaces)),
+      ...(schema?.namespaces ?? {}),
+    }),
+    [library, also, schema],
+  );
 
   const doSave = async (name: string) => {
     if (!ontologyId || !name.trim()) return;
@@ -740,6 +785,7 @@ export default function QueryPanel({
           Includes data {dataLabel(source)}.
         </p>
       ))}
+      {onAlso && <QueryTogether library={library} chosen={also} onChange={onAlso} />}
       {loadingSchema && <div className="detail-note">Analysing the ontology…</div>}
       {schemaError && <p className="detail-error">{schemaError}</p>}
 
@@ -886,7 +932,7 @@ export default function QueryPanel({
             generated={sparql}
             textQuery={textQuery}
             initialText={textRef.current}
-            namespaces={schema?.namespaces ?? {}}
+            namespaces={knownPrefixes}
             running={running}
             error={error}
             saveLabel={openQuery ? "Update" : "Save"}
@@ -950,6 +996,7 @@ export default function QueryPanel({
             ontologyName={ontologyName}
             onPickIri={onPickIri}
             onViewInSource={onViewInSource}
+            onPickElsewhere={onPickElsewhere}
             onClear={clearResults}
             onFrame={resultsOnGraph > 0 ? onFrameResults : undefined}
             graphNote={resultsNote}

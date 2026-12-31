@@ -3913,3 +3913,18 @@ EXPECTED OUTPUT
   on the revision while it is open. Nothing is written into a project's folder.
 - **`addedAt` is in the index** because a bundled example is replaced under its
   own id when its file changes.
+
+### Query together (Q-5, D-141)
+
+- **A merged view, not a dataset.** The other ontologies' graphs join the open
+  one's view exactly as imports do, so a statement two files hold counts once,
+  and SPARQL needs no `GRAPH`. It is a `ConjunctiveGraph`, on which rdflib
+  would obey `FROM` (CF-16): `test_query_together.py` runs that attack here too.
+- **Each other ontology is its own file**, without its imports. Joining every
+  closure would make the answer depend on switches set on pages the person is
+  not looking at.
+- **One view is kept, not one per set.** It holds references to every graph in
+  it, and a set is asked again and again while a query is being written.
+- **Only the library.** An open project's document can change under a query, and
+  its lock is not held for another ontology's run, so `library_entry` never
+  returns one. The project itself can be the open ontology and ask the library.

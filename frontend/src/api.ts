@@ -598,12 +598,18 @@ export function getQueryNode(id: string, iri: string, imports = false): Promise<
   ).then((r) => handle<QueryNodeInfo>(r));
 }
 
-// Execute a SPARQL SELECT and return the result rows.
-export function runSparql(id: string, query: string, imports = false): Promise<SparqlResults> {
+// Run a query that reads and return its answer. `also` names other library
+// ontologies to query together with this one (D-141).
+export function runSparql(
+  id: string,
+  query: string,
+  imports = false,
+  also: string[] = [],
+): Promise<SparqlResults> {
   return send(withImports(`/api/ontologies/${id}/sparql`, imports), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...CLIENT_HEADER },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify(also.length ? { query, also } : { query }),
   }).then((r) => handle<SparqlResults>(r));
 }
 
