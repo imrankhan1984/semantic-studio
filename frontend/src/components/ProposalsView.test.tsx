@@ -34,6 +34,7 @@ vi.mock("../api", () => ({
     if (refusal) throw new Error(refusal);
     list.waiting = [];
   },
+  getDrafts: async () => ({ patterns: [], sources: [] }),
   refuseProposal: async (...args: unknown[]) => {
     calls.push(["refuse", ...args]);
     list.waiting = [];

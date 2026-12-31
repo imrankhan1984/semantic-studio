@@ -42,7 +42,7 @@ from typing import Any, Callable, Optional
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-from . import axioms, imports as imports_mod, proposals, reasoning, requirements, review, settings, sparql_exec, versions
+from . import axioms, drafts, imports as imports_mod, proposals, reasoning, requirements, review, settings, sparql_exec, versions
 from .agent_access import OFF, PROPOSE, Agent, agents
 from .editing import NotOpen, editing_service, project_store
 from .graph_builder import labeler, node_details, search_nodes, term_kind
@@ -584,6 +584,8 @@ def propose_changes(agent: Agent, project: str, title: str, reason: str, changes
     remove: term
     add_question: text, sparql?, expect? (what the model must answer; right
     when there is an answer, or with "no answer" when there is none)
+    Any change may also have source and quote: a text from read_sources and
+    its exact words. A quote that is not there is refused.
     Search first: do not add what is already there. Keep a proposal to one
     subject. If one change is refused, nothing is proposed and you are told
     why."""
@@ -632,6 +634,30 @@ def read_requirements(project: str, questions_only: bool = False) -> dict:
         answer["help"] = "There are no questions yet. Ask the person what the model must answer, and propose them with add_question."
     if found["unused"]["terms"]:
         answer["termsNoQuestionUses"] = [t["name"] for t in found["unused"]["terms"]]
+    return answer
+
+
+@tool(
+    "project", project=PROJECT, source=text("The name of one text; all are listed when left out."),
+    from_line=number("The first line to return; 1 when left out.", 1, 10_000_000),
+)
+def read_sources(project: str, source: Optional[str] = None, from_line: int = 1) -> dict:
+    """The texts the person added for you to draft a model from, 400 lines at
+    a time. Quote them in propose_changes with source and quote."""
+    pid = _project(project)
+    if source is None:
+        found = drafts.sources(pid)
+        return {"note": NOTE, "texts": [s["name"] for s in found]} if found else {
+            "note": NOTE, "texts": [], "help": "There is no text. The person adds one in Semantic Studio, on the Proposals page.",
+        }
+    try:
+        lines = drafts.read_source(pid, source).splitlines()
+    except drafts.DraftError as exc:
+        raise ToolError(str(exc)) from exc
+    shown = [line[:2_000] for line in lines[from_line - 1:from_line - 1 + LINES_MAX]]
+    answer = {"note": NOTE, "text": "\n".join(shown), "lines": f"{from_line} to {from_line - 1 + len(shown)} of {len(lines)}"}
+    if from_line - 1 + len(shown) < len(lines):
+        answer["next"] = from_line + len(shown)
     return answer
 
 
@@ -688,6 +714,13 @@ PROMPTS = {
         "search_terms, and what I decided before with read_proposals. Then use propose_changes, one subject at a time, "
         "each change with a reason I can judge. Read what the answer says would break; if a contradiction would come, "
         "propose a repair. End by telling me what waits for me and what you were unsure of.",
+    ),
+    "draft_from_text": (
+        "Draft a model from texts you added", ("project",),
+        "Draft terms for my project “{project}” in Semantic Studio from the texts in read_sources. Read "
+        "read_requirements first and keep to its scope. Look for terms that exist already with search_terms. Propose with "
+        "propose_changes only what the texts say, each change with its source and its exact quote. Where a text is unclear "
+        "or two texts disagree, propose nothing and tell me. End with what the texts mention that you left out, and why.",
     ),
     "draft_from_questions": (
         "Draft a model from the questions it must answer", ("project",),

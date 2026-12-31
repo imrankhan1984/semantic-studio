@@ -1992,6 +1992,51 @@ def cmd_rename_iri(ctx: Context, a: dict) -> Change:
     return change
 
 
+# What the kept term already says once, so the merged one's is left behind.
+_SAID_ONCE = (RDFS.domain, RDFS.range, SKOS.definition, RDFS.comment, OWL.deprecated)
+
+
+def cmd_merge_term(ctx: Context, a: dict) -> Change:
+    """Merge one term into another of its kind (start-faster 5.5): every
+    statement that names the old one names the kept one, the old names become
+    other names, and what a term says once stays the kept one's: two domains
+    would mean *both*, never *either* (D-116)."""
+    old, new = ctx.iri(a.get("old"), "term to merge"), ctx.iri(a.get("new"), "term to keep")
+    if old == new:
+        raise CommandError("Choose another term to merge it into.")
+    for iri in (old, new):
+        if (iri, RDF.type, None) not in ctx.graph:
+            raise CommandError(f"{ctx.short(iri)} is not defined in this file. Both terms must be, to be merged.")
+    kind, kept = ctx.kind(old), ctx.kind(new)
+    if kind != kept:
+        raise CommandError(f"{ctx.name(old)} is a {kind} and {ctx.name(new)} a {kept}; only two of one kind can be merged.")
+    swap = lambda term: new if term == old else term  # noqa: E731
+    touched = set(ctx.graph.triples((old, None, None)))
+    touched |= set(ctx.graph.triples((None, old, None)))
+    touched |= set(ctx.graph.triples((None, None, old)))
+    names = set(ctx.graph.objects(new, RDFS.label)) | set(ctx.graph.objects(new, SKOS.prefLabel))
+    adds = []
+    for s, p, o in touched:
+        if s == old and p in (RDFS.label, SKOS.prefLabel):
+            if o not in names:
+                adds.append((new, SKOS.altLabel, o))
+            continue
+        if s == old and p in _SAID_ONCE and (new, p, None) in ctx.graph:
+            continue
+        if swap(s) == swap(o) == new:
+            continue  # a link between the two would be a link to itself
+        adds.append((swap(s), swap(p), swap(o)))
+    # A union that is left behind goes whole, not as loose blank nodes.
+    removes = set(touched)
+    for p in (RDFS.domain, RDFS.range):
+        for o in ctx.graph.objects(old, p):
+            if isinstance(o, BNode) and (new, p, o) not in adds:
+                removes |= set(ctx.graph.cbd(o))
+    change = _change(ctx.graph, f"Merged {ctx.name(old)} into {ctx.name(new)}", adds, removes)
+    change.renamed = (str(old), str(new))
+    return change
+
+
 def _deprecated(graph: Graph, iri: URIRef) -> bool:
     """owl:deprecated true, however it is written: DC-10 and DC-11 read
     "true" and "1" alike, so a term flagged either way is deprecated."""
@@ -3680,6 +3725,7 @@ SUBJECT_ARGS = {
         "SetExampleValue", "AddExampleValue", "RemoveExampleValue",
     )},
     "RenameIri": "old",
+    "MergeTerm": "old",
     "Deprecate": "iri",
     "MoveToFile": "iri",
     **{n: "child" for n in ("AddSubClassOf", "RemoveSubClassOf", "AddSubPropertyOf", "RemoveSubPropertyOf")},
@@ -3728,6 +3774,7 @@ COMMANDS: dict[str, Callable[[Context, dict], Change]] = {
     "AddMapping": cmd_add_mapping,
     "RemoveMapping": cmd_remove_mapping,
     "RenameIri": cmd_rename_iri,
+    "MergeTerm": cmd_merge_term,
     "Deprecate": cmd_deprecate,
     "DeleteEntity": cmd_delete_entity,
     "CreateExample": cmd_create_example,
@@ -4487,7 +4534,9 @@ class EditingService:
             out.append(row)
         return out
 
-    def _rename_elsewhere(self, document: OpenDocument, change: Change) -> list[tuple[OpenDocument, Change]]:
+    def _rename_elsewhere(
+        self, document: OpenDocument, change: Change, merging: bool = False,
+    ) -> list[tuple[OpenDocument, Change]]:
         """RenameIri's rewrite in every other project file (5.2 item 3):
         each statement holding the old address, subject, predicate or object,
         swapped for the new. The new address is checked against the whole
@@ -4495,7 +4544,7 @@ class EditingService:
         terms, so it is refused, as require_new refuses it in this file."""
         old, new = (URIRef(i) for i in change.renamed)
         for other in list(self._open.get(document.pid, {}).values()):
-            if other is document:
+            if other is document or merging:
                 continue
             g = other.graph
             if (new, None, None) in g or (None, new, None) in g or (None, None, new) in g:
@@ -4840,6 +4889,13 @@ class EditingService:
                 if dry_run:
                     return self._rename_answer(document, change)
                 self._keep_lock(pid, change)
+            elif name == "MergeTerm":
+                change = handler(ctx, args)
+                impact = None
+                self._cross_file_change(document, change)
+                others = self._rename_elsewhere(document, change, merging=True)
+                if dry_run:
+                    return self._rename_answer(document, change)
             else:
                 if dry_run:
                     raise CommandError(DRY_RUNS)
@@ -4850,7 +4906,7 @@ class EditingService:
             moving = None if document.is_shapes else self._hierarchy_before(pid, name, args, ctx)
             if not change.added and not change.removed and not change.declare and not change.undeclare:
                 raise CommandError("That would change nothing.")
-            if name not in ("DeleteEntity", "RenameIri"):  # checked above, before it could pair
+            if name not in ("DeleteEntity", "RenameIri", "MergeTerm"):  # checked above, before it could pair
                 self._cross_file_change(document, change)
             if others:
                 # A rename the other files follow: one grouped step (5.2 item 3).
@@ -4859,7 +4915,7 @@ class EditingService:
             self._apply(document, change, origin="command")
             self._declare(document, change)
             self._push(document, change, before)
-            if change.renamed:
+            if change.renamed and name != "MergeTerm":  # the kept term stays where it is
                 self._move_layout(document, *change.renamed)
             class_type = self._remember_class_type(pid, change)
             if change.pin is not None:
@@ -5186,14 +5242,15 @@ class EditingService:
         for d, c in parts:
             self._apply(d, c, origin="command")
         steps = self._push_group([(d, c, b) for (d, c), b in zip(parts, befores)])
-        for d, c in parts:
-            self._move_layout(d, *c.renamed)
+        if change.created is not None:  # a rename; a merge keeps the kept term where it is
+            for d, c in parts:
+                self._move_layout(d, *c.renamed)
         return {
             "revision": document.ontology.revision,
             "label": steps[0].label,
             "delta": _delta_json(change),
             "state": document.state(),
-            "created": str(change.created),
+            "created": change.renamed[1],
             "documents": self._documents_json([d for d, _ in parts]),
         }
 
@@ -5456,7 +5513,7 @@ class EditingService:
         document.undo.pop()
         self._apply(document, Change(step.label, step.removed, step.added), origin="undo")
         document.restore_state(step.before)
-        if step.renamed:
+        if step.renamed and not step.label.startswith("Merged "):
             self._move_layout(document, step.renamed[1], step.renamed[0])
         if step.dropped:
             self._restore_layout(document, step.dropped)
@@ -5481,7 +5538,7 @@ class EditingService:
         document.redo.pop()
         self._apply(document, Change(step.label, step.added, step.removed), origin="redo")
         document.restore_state(step.after)
-        if step.renamed:
+        if step.renamed and not step.label.startswith("Merged "):
             self._move_layout(document, *step.renamed)
         if step.dropped:
             step.dropped = self._drop_layout(document, step.dropped[0])

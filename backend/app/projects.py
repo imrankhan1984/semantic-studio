@@ -232,6 +232,8 @@ SEGMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
 VERSIONS_DIR = ".versions"
 # What the model is for and its questions (requirements 5.1, D-147).
 REQUIREMENTS = "requirements.json"
+# Texts an agent drafts from (start-faster 5.3, D-150).
+SOURCES_DIR = "sources"
 RESERVED = {"project.json", REQUIREMENTS, "queries", "data", ".draft", ".trash"}
 RESERVED_SUFFIXES = (".layout.json", ".original.ttl")
 # Windows keeps these for devices, with any extension after them.

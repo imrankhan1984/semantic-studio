@@ -240,6 +240,13 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setAgentProject: () => api.setAgentProject("prj-1", "read"),
   getAgents: () => api.getAgents(),
   reviewProject: () => api.reviewProject("prj-1", false),
+  getDrafts: () => api.getDrafts("prj-1"),
+  draftFromPattern: () => api.draftFromPattern("prj-1", "part", {}),
+  draftFromTable: () => api.draftFromTable("prj-1", new File(["a"], "a.csv"), "A"),
+  addSource: () => api.addSource("prj-1", "a.md", "a"),
+  removeSource: () => api.removeSource("prj-1", "a.md"),
+  getGrid: () => api.getGrid("prj-1"),
+  putCell: () => api.putCell("prj-1", { iri: "http://x", field: "name", lang: "en", value: "a" }),
   getVersions: () => api.getVersions("prj-1"),
   keepVersion: () => api.keepVersion("prj-1", "a"),
   releaseVersion: () => api.releaseVersion("prj-1", "1.0.0", ""),
@@ -345,12 +352,12 @@ describe("api client header (S-6)", () => {
     // an agent's proposal three POSTs (check, accept, refuse) and a lock one
     // PUT (agent-proposals 8); the requirements a PUT and two POSTs (ask,
     // keep an answer); versions three POSTs (keep, release, restore) and a
-    // DELETE.
+    // DELETE; starting faster three POSTs, a DELETE and a PUT (a cell).
     const expected = [
-      ...Array(12).fill("DELETE"),
+      ...Array(13).fill("DELETE"),
       ...Array(5).fill("PATCH"),
-      ...Array(50).fill("POST"),
-      ...Array(14).fill("PUT"),
+      ...Array(53).fill("POST"),
+      ...Array(15).fill("PUT"),
     ];
     expect(mutating.map((r) => r.method).sort()).toEqual(expected);
     for (const request of mutating) {

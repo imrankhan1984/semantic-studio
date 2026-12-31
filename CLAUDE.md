@@ -56,8 +56,8 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2802 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2424 tests, vitest
+cd backend  && python -m pytest tests    # 2830 tests (+2 marked `network`, deselected)
+cd frontend && npm run test              # 2427 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -269,7 +269,7 @@ backend/app/
   agent_access.py    Which AI agents may use the app and what of it (D-145): each
                      agent's key kept as its SHA-256, the projects and the
                      library opened to agents, what they did lately
-  agent_tools.py     The agents' fourteen tools, twelve reading and two for proposals, and the nine ready-made
+  agent_tools.py     The agents' fifteen tools, thirteen reading and two for proposals, and the ten ready-made
                      tasks; every answer with file text marks it as data
   requirements.py    What a model is for and must answer (D-147): requirements.json,
                      each question judged against a right answer, terms unused
@@ -277,6 +277,8 @@ backend/app/
                      change notes and KGCL (D-148)
   versions.py        Restore points and releases in .versions/, going back, the
                      standard formats
+  drafts.py          A spreadsheet, a pattern and texts as proposals (D-150)
+  grid.py            Names and definitions as a table, a cell a command
   agent_pack.py      The model for agents and programs (D-149): llms.txt, a file
                      per term, context, schema, and the pack; the docs site
                      carries the same files
@@ -646,6 +648,9 @@ leaves one behind.
 - A question's kept answer is written by `requirements.keep_answer` alone; the page's save carries it over and never sends one (D-147). [Requirements]
 - The Requirements page saves one save after another, each naming the version the last one gave, and saves when it goes: a field taken away gives no blur. [Requirements]
 - With questions on the Requirements page the review judges those, else the saved queries as before. [Requirements]
+- A draft by a rule (spreadsheet, pattern) is a proposal too: `drafts.py` never runs a command (D-150). [Start faster]
+- What a sample cannot prove (every row has one, the list is closed) is said in the reason, never made a rule. [Start faster]
+- A quote is checked against its text by the server; a merge keeps the kept term's own domain, range and definition, since two domains mean *both* (D-116). [Start faster]
 - `check.py` copies the path to a temporary folder and never follows a link; the files it reviews are never written (D-149). [Agent pack]
 - `action.yml` hands its inputs to the shell as variables, never as its text. [Agent pack]
 - The files for agents hold no individual, as the documentation holds none unless asked (D-038). [Agent pack]

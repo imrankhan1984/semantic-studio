@@ -38,6 +38,7 @@ import {
   type Proposal,
   type ProposalList,
 } from "../api";
+import StartFaster from "./StartFaster";
 import {
   INTRO,
   LOCKED_HINT,
@@ -111,6 +112,7 @@ export default function ProposalsView({ projectId, revision, waiting, onWaiting,
           onDecided={decided}
         />
       ))}
+      <StartFaster projectId={projectId} onProposed={(sentence) => void decided(sentence, false)} />
       {list && list.locked.length > 0 && (
         <section aria-labelledby="proposals-locked">
           <h4 id="proposals-locked">Locked</h4>
@@ -223,6 +225,11 @@ function Waiting({
                 {change.sentence} <span className="hint">{change.why}</span>
               </span>
             </label>
+            {change.quote && (
+              <p className="proposal-quote hint">
+                {change.source}: “{change.quote}”
+              </p>
+            )}
             {change.query && (
               <details className="proposal-query">
                 <summary>The query</summary>

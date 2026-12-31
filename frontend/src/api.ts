@@ -987,6 +987,84 @@ export function keepAnswer(pid: string, question: string): Promise<Requirements>
   }).then((r) => handle<Requirements>(r));
 }
 
+/** What a project can start from (start-faster 5, D-150). */
+export interface Drafts {
+  patterns: {
+    id: string;
+    name: string;
+    when: string;
+    example: string;
+    warns: string;
+    names: { id: string; label: string; example: string }[];
+  }[];
+  sources: { name: string; characters: number }[];
+}
+
+const projectPath = (pid: string, rest: string) => `/api/projects/${encodeURIComponent(pid)}/${rest}`;
+
+export function getDrafts(pid: string): Promise<Drafts> {
+  return send(projectPath(pid, "drafts")).then((r) => handle<Drafts>(r));
+}
+
+export function draftFromPattern(pid: string, pattern: string, names: Record<string, string>): Promise<Proposal> {
+  return send(projectPath(pid, "drafts/pattern"), {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ pattern, names }),
+  }).then((r) => handle<Proposal>(r));
+}
+
+export function draftFromTable(pid: string, file: File, name: string): Promise<Proposal> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("name", name);
+  return send(projectPath(pid, "drafts/table"), { method: "POST", headers: { ...CLIENT_HEADER }, body: form }).then((r) =>
+    handle<Proposal>(r),
+  );
+}
+
+export function addSource(pid: string, name: string, text: string): Promise<unknown> {
+  return send(projectPath(pid, "sources"), {
+    method: "POST",
+    headers: JSON_WRITE,
+    body: JSON.stringify({ name, text }),
+  }).then((r) => handle<unknown>(r));
+}
+
+export function removeSource(pid: string, name: string): Promise<unknown> {
+  return send(projectPath(pid, `sources/${encodeURIComponent(name)}`), { method: "DELETE", headers: CLIENT_HEADER }).then(
+    (r) => handle<unknown>(r),
+  );
+}
+
+/** Every term's names and definitions, a language a column. */
+export interface Grid {
+  languages: string[];
+  rows: {
+    iri: string;
+    doc: string;
+    label: string;
+    kind: string;
+    name: Record<string, string>;
+    definition: Record<string, string>;
+  }[];
+  total: number;
+  revision: number;
+}
+
+export function getGrid(pid: string): Promise<Grid> {
+  return send(projectPath(pid, "grid")).then((r) => handle<Grid>(r));
+}
+
+export function putCell(
+  pid: string,
+  cell: { iri: string; field: "name" | "definition"; lang: string; value: string },
+): Promise<unknown> {
+  return send(projectPath(pid, "grid"), { method: "PUT", headers: JSON_WRITE, body: JSON.stringify(cell) }).then((r) =>
+    handle<unknown>(r),
+  );
+}
+
 /** A restore point or a release (versions 5, D-148). */
 export interface KeptVersion {
   id: string;
@@ -1088,7 +1166,7 @@ export interface Proposal {
   at: string;
   title: string;
   reason: string;
-  changes: { sentence: string; why: string; accepted?: boolean; query?: string }[];
+  changes: { sentence: string; why: string; accepted?: boolean; query?: string; quote?: string; source?: string }[];
   effect: {
     breaks: string[];
     breaksTotal: number;

@@ -63,6 +63,15 @@ What Semantic Studio does, page by page. To install it, see the README.
 - **Visual SPARQL query builder** (*Query* mode): build queries by clicking
   the graph — no SPARQL typing required. See
   [Building queries visually](#building-queries-visually).
+- **Start faster** (**View**, **Proposals**, in a project): propose a class and its
+  attributes from a CSV file or an Excel sheet, with the reason for each type;
+  propose a known pattern (part and whole, role, event, measurement, a link
+  with details); or add texts for your agent to draft from, each change with a
+  quote the studio checks. You decide on each, as on any proposal.
+- **Table** (**View**, **Table**): write the names and definitions of many terms in
+  one place, in each of the project's languages.
+- **Merge two terms** (*Merge … into*, at the end of a term's form): everything
+  that names one names the other, and the old name becomes another name.
 - **Say what the model must answer** (**View**, **Requirements**, in a project):
   its purpose, what it covers and leaves out, who it is for, and its questions
   in your own words. Choose the saved query that asks each one and what is
