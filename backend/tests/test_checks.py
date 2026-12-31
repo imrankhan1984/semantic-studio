@@ -88,6 +88,8 @@ def parse(path: Path) -> Graph:
 
 
 def run(graph: Graph, **kwargs) -> dict:
+    # Each call here is a first report: these tests time and count the queries.
+    checks.forget_answers()
     return checks.run(entry(graph), **kwargs)
 
 
@@ -300,7 +302,7 @@ def test_h1_lists_section_1s_unused_rows_and_none_the_reasoner_uses():
         ("p10", "domain"): "Is p10's rule \"domain: A10 or B10\"" + tail,
         ("p10r", "range"): "Is p10r's rule \"range: A10 or B10\"" + tail,
         ("R11", "rules"): "Is R11's rule \"exactly one of B11 or C11\"" + tail,
-        ("p12", None): "Is p12's rule \"reflexive\"" + tail,
+        ("p12", "characteristics"): "Is p12's rule \"reflexive\"" + tail,
     }
     assert group["total"] == len(said)
 
@@ -905,6 +907,68 @@ def test_a_question_with_from_says_why_and_reads_nothing(project, tmp_path):
     # The count is what the report would have shown of the file it read.
     assert "total" not in question
     assert "outside-the-app-marker" not in response.text
+
+
+def test_the_questions_share_one_deadline(project, monkeypatch):
+    """Each alone may take 30 s; together they get 60, and one not reached
+    says so rather than showing nothing found."""
+    for name in ("First", "Second", "Third"):
+        _save_question(project, name, "SELECT ?c WHERE { ?c a ?t }")
+    now = [0.0]
+    asked = []
+
+    def slow(graph, text, *, timeout, **kwargs):
+        asked.append(timeout)
+        now[0] += timeout
+        raise sparql_exec.QueryTimeout("slow")
+
+    monkeypatch.setattr(checks.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(sparql_exec, "execute_query", slow)
+    saved = [{"id": str(n), "name": str(n), "sparql": "ASK { ?s ?p ?o }"} for n in range(4)]
+    answers = checks.competency_questions(Graph(), saved, "k", 25.0)
+    assert asked == [25.0, 25.0, 10.0]
+    assert [a["error"] for a in answers] == [checks.QUESTION_TIMEOUT] * 2 + [checks.QUESTION_NOT_REACHED] * 2
+
+
+def test_an_unchanged_document_is_not_queried_again(project, monkeypatch):
+    real, asked = sparql_exec.execute_select, []
+    monkeypatch.setattr(sparql_exec, "execute_select", lambda *a, **k: asked.append(1) or real(*a, **k))
+    url = f"/api/ontologies/{project}-model/checks"
+    checks.forget_answers()
+    first = client.get(url).json()
+    queries = len(asked)
+    assert queries > 20
+    again = client.get(url).json()
+    assert len(asked) == queries and again["groups"] == first["groups"]
+    # A change asks again, and the answer is the new one.
+    made = client.post(f"/api/projects/{project}/documents/model/commands",
+                       json={"command": "CreateClass", "args": {"label": "Unexplained"}})
+    assert made.status_code == 200, made.text
+    changed = client.get(url).json()
+    assert len(asked) == queries * 2
+    assert "Unexplained" in str(changed["groups"])
+
+
+def test_a_tick_is_matched_to_its_project_before_its_body_is_read(monkeypatch):
+    from app.routers import ontologies
+
+    async def never(*args, **kwargs):
+        pytest.fail("the body was read for a project not issued")
+
+    monkeypatch.setattr(ontologies, "read_json_capped", never)
+    assert client.put("/api/projects/prj-000000000000/read-aloud", json={"key": "a", "agreed": True}).status_code == 404
+
+
+def test_the_middleware_refuses_a_declared_oversize_tick_itself(project, monkeypatch):
+    """Two layers hold the 16 KB; this one answers before the route runs."""
+    from app.routers import ontologies
+
+    async def never(*args, **kwargs):
+        pytest.fail("the route was reached")
+
+    monkeypatch.setattr(ontologies, "read_json_capped", never)
+    response = client.put(f"/api/projects/{project}/read-aloud", json={"key": "x" * 20_000, "agreed": True})
+    assert response.status_code == 413
 
 
 def test_a_library_entry_has_no_questions_to_run(faults):

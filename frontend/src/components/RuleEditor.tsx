@@ -92,7 +92,7 @@ function countOf(rule: ShapeRule | null): Count {
 function shownFields(pathKind: string | undefined, kind: string, offersLanguages: boolean): Set<keyof ShapeRule> {
   const out = new Set<keyof ShapeRule>(["minCount", "maxCount"]);
   if (pathKind === "attribute") out.add("datatype");
-  if (pathKind === "relationship") out.add("class");
+  if (pathKind === "relationship") out.add("class").add("under");
   if (kind === "text") ["minLength", "maxLength", "pattern"].forEach((k) => out.add(k as keyof ShapeRule));
   if (kind === "number" || kind === "date") ["minInclusive", "maxInclusive"].forEach((k) => out.add(k as keyof ShapeRule));
   if (kind === "text" || kind === "number" || pathKind === "relationship") out.add("in");
@@ -103,10 +103,11 @@ function shownFields(pathKind: string | undefined, kind: string, offersLanguages
 const CHECKS: (keyof ShapeRule)[] = [
   "minCount", "maxCount", "datatype", "class", "classLabel", "minLength", "maxLength", "pattern",
   "minInclusive", "maxInclusive", "in", "languageIn", "uniqueLang", "requiredLanguages",
-  // A branch rule's fields (skos-and-owl 5.3): the editor does not offer them,
-  // so they are preserved through an edit rather than dropped.
+  // A branch rule's fields (skos-and-owl 5.3), offered for a relationship.
   "under", "underLabel",
 ];
+
+const SKOS_CONCEPT = "http://www.w3.org/2004/02/skos/core#Concept";
 
 const key = (path: string[]) => path.join(" ");
 
@@ -160,8 +161,14 @@ export default function RuleEditor({ modelOntologyId, paths, initial, languages,
   const [pointsTo, setPointsTo] = useState<{ iri: string; label: string } | null>(
     initial?.class ? { iri: initial.class, label: initial.classLabel ?? initial.class } : null,
   );
-  const [pickingClass, setPickingClass] = useState(false);
+  // The branch of concepts each value must come from: this one or one under
+  // it. It replaces the class, since a branch rule always checks for a concept.
+  const [branch, setBranch] = useState<{ iri: string; label: string } | null>(
+    initial?.under ? { iri: initial.under, label: initial.underLabel ?? initial.under } : null,
+  );
+  const [picking, setPicking] = useState<"class" | "concept" | null>(null);
   const classButton = useRef<HTMLButtonElement>(null);
+  const branchButton = useRef<HTMLButtonElement>(null);
   const [minLength, setMinLength] = useState(initial?.minLength !== undefined ? String(initial.minLength) : "");
   const [maxLength, setMaxLength] = useState(initial?.maxLength !== undefined ? String(initial.maxLength) : "");
   const [pattern, setPattern] = useState(initial?.pattern ?? "");
@@ -199,7 +206,7 @@ export default function RuleEditor({ modelOntologyId, paths, initial, languages,
       const shown = shownFields(path.kind, kind, offersLanguages);
       for (const field of CHECKS) {
         const value = initial[field];
-        if (value !== undefined && !shown.has(field === "classLabel" ? "class" : field)) {
+        if (value !== undefined && !shown.has(field === "classLabel" ? "class" : field === "underLabel" ? "under" : field)) {
           (out as unknown as Record<string, unknown>)[field] = value;
         }
       }
@@ -216,6 +223,12 @@ export default function RuleEditor({ modelOntologyId, paths, initial, languages,
     if (path.kind === "relationship" && pointsTo) {
       out.class = pointsTo.iri;
       out.classLabel = pointsTo.label;
+    }
+    if (path.kind === "relationship" && branch) {
+      // The server adds "a concept" itself; a class that is not one could
+      // never be met with it.
+      out.under = branch.iri;
+      out.underLabel = branch.label;
     }
     if (kind === "text") {
       if (minLength.trim() !== "") out.minLength = n(minLength);
@@ -242,7 +255,7 @@ export default function RuleEditor({ modelOntologyId, paths, initial, languages,
       if (required.length) out.requiredLanguages = required;
     }
     return out;
-  }, [path, pathKey, initial, count, min, max, datatype, pointsTo, kind, minLength, maxLength, pattern, low, high, allowed,
+  }, [path, pathKey, initial, count, min, max, datatype, pointsTo, branch, kind, minLength, maxLength, pattern, low, high, allowed,
       offersLanguages, onlyLangs, unique, required, initialAllowed]);
 
   const problem = !path ? "Choose what the rule is about." : rule ? ruleProblem(rule) : null;
@@ -272,6 +285,11 @@ export default function RuleEditor({ modelOntologyId, paths, initial, languages,
         own ?? (chosen.kind === "relationship" && chosen.range
           ? { iri: chosen.range, label: chosen.rangeLabel ?? chosen.range }
           : null),
+      );
+      setBranch(
+        initial && key(initial.path) === next && initial.under
+          ? { iri: initial.under, label: initial.underLabel ?? initial.under }
+          : null,
       );
     }
   };
@@ -351,35 +369,51 @@ export default function RuleEditor({ modelOntologyId, paths, initial, languages,
           {path.kind === "relationship" && (
             <fieldset className="rule-kind">
               <legend>Points to</legend>
-              {pickingClass ? (
+              {picking ? (
                 <EntityPicker
                   ontologyId={modelOntologyId}
-                  kind="class"
-                  label="Each value must be of the class"
+                  kind={picking}
+                  label={picking === "class" ? "Each value must be of the class" : "Each value must be this concept, or one under it"}
                   onPick={(iri, label) => {
-                    setPointsTo({ iri, label });
-                    setPickingClass(false);
-                    window.setTimeout(() => classButton.current?.focus(), 0);
+                    const button = picking === "class" ? classButton : branchButton;
+                    if (picking === "class") {
+                      setPointsTo({ iri, label });
+                      setBranch(null);
+                    } else {
+                      setBranch({ iri, label });
+                      setPointsTo({ iri: SKOS_CONCEPT, label: "concept" });
+                    }
+                    setPicking(null);
+                    window.setTimeout(() => button.current?.focus(), 0);
                   }}
                   onCancel={() => {
-                    setPickingClass(false);
-                    window.setTimeout(() => classButton.current?.focus(), 0);
+                    const button = picking === "class" ? classButton : branchButton;
+                    setPicking(null);
+                    window.setTimeout(() => button.current?.focus(), 0);
                   }}
                 />
               ) : (
                 <div className="edit-value">
                   <span>
-                    {pointsTo
+                    {branch
+                      ? `Each value must be ${branch.label}, or a concept under it`
+                      : pointsTo
                       ? `Each value must be ${a(pointsTo.label)}`
                       : path.range
                         ? "Not checked"
                         : "Not checked: this relationship has no end class, so choose one here if you want it checked."}
                   </span>
-                  <button ref={classButton} type="button" className="ghost edit-btn" onClick={() => setPickingClass(true)}>
-                    {pointsTo ? "Change class" : "Choose a class"}
+                  <button ref={classButton} type="button" className="ghost edit-btn" onClick={() => setPicking("class")}>
+                    {pointsTo && !branch ? "Change class" : "Choose a class"}
+                  </button>
+                  <button ref={branchButton} type="button" className="ghost edit-btn" onClick={() => setPicking("concept")}>
+                    {branch ? "Change concept" : "A concept from…"}
                   </button>
                   {pointsTo && (
-                    <button type="button" className="ghost edit-btn" onClick={() => setPointsTo(null)}>
+                    <button type="button" className="ghost edit-btn" onClick={() => {
+                      setPointsTo(null);
+                      setBranch(null);
+                    }}>
                       Do not check
                     </button>
                   )}

@@ -1970,10 +1970,10 @@ def test_ac3_a_warn_name_is_created(pid):
 def test_ac3_the_standard_term_itself_is_not_an_own_copy(pid):
     # Renaming to a standard term's own IRI is not a copy: it is outside the
     # project's bases, so it is never refused for being a standard term (5.2).
-    # (It is refused for another reason, if any, not standard_term.)
     response = run(pid, "RenameIri", old="shop:Person", new="http://www.w3.org/2002/07/owl#Thing")
-    if response.status_code != 200:
-        assert response.json()["detail"] != {} and "standard_term" not in str(response.json()["detail"])
+    assert response.status_code == 200, response.text
+    assert (U("Person"), None, None) not in doc(pid).graph
+    assert (U("alice"), RDF.type, OWL.Thing) in doc(pid).graph
 
 
 def test_ac5_refusal_between_two_owl_classes_offers_disjoint(pid):
@@ -2031,6 +2031,28 @@ def test_ac6_turtle_introducing_a_copy_is_refused_with_the_line(pid):
     # Nothing changed (5.6): no revision, the copy not in the document.
     assert revision(pid) == before
     assert (U("sameAs"), RDF.type, OWL.ObjectProperty) not in doc(pid).graph
+
+
+def test_ac6_turtle_giving_an_existing_property_a_standard_name_is_refused(pid):
+    """The way past the refusal: make it under another name, then relabel it
+    as text."""
+    ok(pid, "CreateObjectProperty", label="apart from")
+    text = doc(pid).graph.serialize(format="turtle")
+    assert '"apart from"@en' in text
+    before = revision(pid)
+    refused = apply(pid, text.replace('"apart from"@en', '"disjoint with"@en'))
+    assert refused.status_code == 422 and "owl:disjointWith" in refused.text
+    assert revision(pid) == before
+
+
+def test_ac6_a_copy_already_there_can_still_be_edited_around(pid):
+    copy = '\n<http://example.org/shop#rivalOf> a owl:ObjectProperty ; rdfs:label "disjoint with"@en .\n'
+    # As an older file, or another tool, would bring it.
+    graph = doc(pid).graph
+    graph.parse(data="@prefix owl: <http://www.w3.org/2002/07/owl#> . @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> ." + copy, format="turtle")
+    text = graph.serialize(format="turtle")
+    edited = apply(pid, text + "\n<http://example.org/shop#rivalOf> rdfs:comment \"kept\"@en .\n")
+    assert edited.status_code == 200, edited.text
 
 
 def test_ac6_using_the_standard_term_in_turtle_is_never_refused(pid):
@@ -2294,6 +2316,20 @@ def test_redo_of_a_pair_drops_the_orphan_when_the_partner_is_gone(pid):
     assert (prop, RDF.type, OWL.ObjectProperty) not in graph_copy(pid)
     assert _branch_value(pid, prop) is None
     assert client.post(f"/api/projects/{pid}/documents/shapes/redo").status_code == 422
+
+
+def test_an_orphan_dropped_at_the_save_point_leaves_the_file_saved(pid, monkeypatch):
+    monkeypatch.setattr(editing, "UNDO_LIMIT", 2)
+    _branch_setup(pid)
+    ok(pid, "CreateBranchRelationship", label="motor type", domain="shop:Motor", branch="shop:MotorTypes")
+    for i in range(3):
+        ok(pid, "CreateClass", label=f"Extra {i}")
+    assert client.post(f"/api/projects/{pid}/documents/shapes/save", json={"confirmRewrite": True}).json()["state"]["dirty"] is False
+    dropped = client.post(f"/api/projects/{pid}/documents/shapes/undo").json()
+    assert dropped["dropped"] and dropped["state"]["dirty"] is False
+    # Changed and undone, it is back at the file again, and says so.
+    shapes = editing_service.document(pid, "shapes")
+    assert shapes.save_point is shapes.top()
 
 
 def test_undo_of_a_pair_drops_the_orphan_when_the_partner_was_trimmed(pid, monkeypatch):
