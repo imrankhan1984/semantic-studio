@@ -4072,6 +4072,37 @@ button.legend-row:hover {
 }
 
 /* Settings → Agents (agent-access 5.5). */
+.agents-tutorial {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+}
+
+.agents-tutorial summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.agents-tutorial ol {
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+
+.agents-tutorial ol > li + li {
+  margin-top: 10px;
+}
+
+.agents-tutorial p {
+  margin: 2px 0 0;
+}
+
+.agents-tutorial ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
 .agents-switch,
 .agents-list label {
   display: inline-flex;

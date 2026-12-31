@@ -90,7 +90,8 @@ import { downloadDocumentation } from "../api";
 import { triggerDownload } from "../download";
 import { isExample, libraryEntries, type LibraryEntry } from "../home/libraryOrder";
 import { dismissTour, offersTour, tourDismissed } from "../tour/steps";
-import { TourOffer } from "./GuidedTour";
+import { agentOfferDismissed, dismissAgentOffer } from "../agentWords";
+import { AgentOffer, TourOffer } from "./GuidedTour";
 import LibraryHits, { foundSentence, useLibrarySearch } from "./LibraryHits";
 import OntologyCard from "./OntologyCard";
 import ProjectCard, { type ProjectActions } from "./ProjectsSection";
@@ -149,6 +150,8 @@ interface Props {
   onOpenTerm?: (group: LibraryGroup, iri: string) => void;
   /** Start the guided tour, offered here to somebody new (L-3). */
   onStartTour?: () => void;
+  /** Open Settings → Agents, at its tutorial (agent-tutorial 5.2). */
+  onShowAgents?: () => void;
 }
 
 type GroupId = "examples" | "projects" | "files";
@@ -216,6 +219,7 @@ export default function HomeScreen({
   onStartProject,
   onOpenTerm,
   onStartTour,
+  onShowAgents,
 }: Props) {
   const [query, setQuery] = useState("");
   // DOC-1. The ontology whose documentation is being generated, the one waiting
@@ -471,6 +475,10 @@ export default function HomeScreen({
   const tourOffered =
     !!onStartTour && !listsLoading && !error && !pendingMode &&
     offersTour(ontologies, projects?.list.length ?? 0, tourSeen);
+  const [agentSeen, setAgentSeen] = useState(agentOfferDismissed);
+  const agentOffered =
+    !!onShowAgents && !tourOffered && !listsLoading && !error && !pendingMode && !agentSeen &&
+    (projects?.list.length ?? 0) > 0;
 
   const inside = useLibrarySearch(needle);
   const order = useMemo(() => entries.map((e) => e.id), [entries]);
@@ -518,6 +526,20 @@ export default function HomeScreen({
               dismissTour();
               setTourSeen(true);
               // The offer goes with its button: focus to where Home starts.
+              startTarget()?.focus();
+            }}
+          />
+        )}
+
+        {agentOffered && (
+          <AgentOffer
+            onShow={() => {
+              dismissAgentOffer();
+              onShowAgents!();
+            }}
+            onDismiss={() => {
+              dismissAgentOffer();
+              setAgentSeen(true);
               startTarget()?.focus();
             }}
           />

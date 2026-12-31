@@ -2704,6 +2704,7 @@ export default function App() {
           onStartProject={(id) => setNewProject({ source: id })}
           onOpenTerm={openTerm}
           onStartTour={() => goTour(0)}
+          onShowAgents={() => setSettingsTab("agents")}
           projects={{
             list: projects,
             loading: projectsLoading,

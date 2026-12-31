@@ -1024,3 +1024,21 @@ describe("HomeScreen documentation dialog (rework)", () => {
     expect(downloadDocumentation).toHaveBeenCalledWith("inst1", false);
   });
 });
+
+describe("the offer to work with an agent (agent-tutorial 5.2)", () => {
+  const PROJECT = project("prj-1", "Shop", "2026-12-30T09:00:00Z");
+
+  it("comes with the first project, opens the tutorial, and goes for good", () => {
+    localStorage.clear();
+    const onShowAgents = vi.fn();
+    const first = renderScreen({ onShowAgents, projects: projects([]) });
+    expect(screen.queryByRole("region", { name: "AI agents" })).toBeNull();
+    first.unmount();
+    const second = renderScreen({ onShowAgents, projects: projects([PROJECT]) });
+    fireEvent.click(screen.getByRole("button", { name: "Show me how" }));
+    expect(onShowAgents).toHaveBeenCalledTimes(1);
+    second.unmount();
+    renderScreen({ onShowAgents, projects: projects([PROJECT]) });
+    expect(screen.queryByRole("region", { name: "AI agents" })).toBeNull();
+  });
+});

@@ -4155,3 +4155,13 @@ EXPECTED OUTPUT
 - **Query tabs** (2026-12-31, spec `query-results`). Results came after the
   builder, below the panel's bottom at 720 px. They are a tab that a run opens,
   with their number on it, and while they are read the query keeps a few lines.
+
+## The agent tutorial
+
+*Settings → Agents* opens with four steps (`agentWords.tutorialSteps`). A tick
+comes from what the server reports, an agent, something opened, a request that
+worked, and never from a click: a tutorial that congratulates a person whose
+agent cannot reach the application is worse than none. The state is read again
+when the window gets the focus, since the third step happens in another
+application. Home offers it once, never beside the guided tour's offer, and
+without a request of its own: Home's two requests stay two.

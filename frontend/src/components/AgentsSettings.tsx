@@ -16,8 +16,12 @@ BASIC IDEA
     A key is shown once, inside what to paste. Closing it is a choice the
     person makes, since nothing can show it again.
 
+    The tutorial stands first (agent-tutorial, L-4), open until an agent has
+    connected once.
+
 INPUTS / INPUT SOURCES
-    - GET /api/agents, read as the tab opens and after each change.
+    - GET /api/agents, read as the tab opens, after each change, and when the
+      person comes back to this window.
 
 EXPECTED OUTPUT
     - The tab's content; one request per change.
@@ -47,7 +51,10 @@ import {
   PROJECT_HINT,
   WAYS,
   activityLine,
+  dismissAgentOffer,
   lastUsed,
+  tutorialStartsOpen,
+  tutorialSteps,
 } from "../agentWords";
 
 export default function AgentsSettings() {
@@ -66,6 +73,13 @@ export default function AgentsSettings() {
     [],
   );
   useEffect(() => void read(), [read]);
+  // Back from the agent's own window: the tutorial's ticks and what the agent
+  // did are read again.
+  useEffect(() => {
+    const again = () => void read();
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, [read]);
   useEffect(() => {
     if (setup) setupHeading.current?.focus();
   }, [setup]);
@@ -89,6 +103,7 @@ export default function AgentsSettings() {
       const made = await connectAgent(name);
       setSetup({ name: made.agent.name, setup: made.setup });
       setName("");
+      dismissAgentOffer();
     });
 
   if (!state) return <p className={error ? "detail-error" : "hint"}>{error ?? "Reading the settings…"}</p>;
@@ -97,6 +112,7 @@ export default function AgentsSettings() {
     <div className="settings-agents">
       <p>{INTRO}</p>
       <p className="query-hint">{PRIVACY}</p>
+      <Tutorial state={state} />
       <label className="agents-switch">
         <input
           type="checkbox"
@@ -223,6 +239,43 @@ export default function AgentsSettings() {
         )}
       </section>
     </div>
+  );
+}
+
+/** agent-tutorial 5.1: the four steps, folded once an agent has been here. */
+function Tutorial({ state }: { state: AgentsState }) {
+  const [startsOpen] = useState(() => tutorialStartsOpen(state));
+  const [copied, setCopied] = useState<string | null>(null);
+  return (
+    <details className="agents-tutorial" open={startsOpen}>
+      <summary>How to work with an agent, in four steps</summary>
+      <ol>
+        {tutorialSteps(state).map((step) => (
+          <li key={step.title}>
+            <strong>{step.title}</strong>
+            {step.done && <span className="agents-done"> ✓ Done</span>}
+            <p>{step.text}</p>
+            {step.asks && (
+              <ul>
+                {step.asks.map((ask) => (
+                  <li key={ask}>
+                    <q>{ask}</q>{" "}
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`Copy: ${ask}`}
+                      onClick={() => void navigator.clipboard?.writeText(ask).then(() => setCopied(ask))}
+                    >
+                      {copied === ask ? "✓ Copied" : "Copy"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

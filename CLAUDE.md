@@ -57,7 +57,7 @@ app writes into the real per-user ontology library.
 
 ```bash
 cd backend  && python -m pytest tests    # 2845 tests (+2 marked `network`, deselected)
-cd frontend && npm run test              # 2432 tests, vitest
+cd frontend && npm run test              # 2435 tests, vitest
 ```
 
 Both suites must pass before any change is considered done, and locally both
@@ -762,6 +762,7 @@ leaves one behind.
 - The About backdrop is the dialog's sibling; its key handler is on `document`. [About panel]
 - The Load dialog and Settings → Library load through one `useLoadRun`; Settings keeps both panels mounted, `hidden`, so a look at Network never cancels a load. [Home and header]
 - The Edit side panel lives in `App.tsx`, the detail panel inside it; property forests hold only `subPropertyOf` ends. [Hierarchy view, Edit page]
+- The agent tutorial's ticks come from the server's state, never a click, and Home's offer of it makes no request. [agent tutorial]
 
 **Edit page**
 - An outline section clips its content; open sections have a 120 px minimum and are capped at their rows. [Edit page]

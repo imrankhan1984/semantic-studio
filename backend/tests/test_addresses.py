@@ -57,7 +57,7 @@ def ask(pid, old=OLD, new=NEW, **more):
 
 def files(pid) -> dict:
     root = project_store.folder(pid)
-    return {str(p.relative_to(root)): p.read_text() for p in sorted(root.rglob("*")) if p.is_file() and ".draft" not in str(p)}
+    return {p.relative_to(root).as_posix(): p.read_text() for p in sorted(root.rglob("*")) if p.is_file() and ".draft" not in str(p)}
 
 
 def save_all(pid):

@@ -7,6 +7,22 @@ them, review them and, where you allow it, propose changes. Nothing it proposes
 is made until you accept it. It connects through MCP (Model
 Context Protocol), the common way agents use other applications.
 
+## A first try, in five minutes
+
+1. In **Settings → Agents**, connect your agent ([how](#connect)). The same page
+   shows these steps and ticks them as you go.
+2. Make a small project with **New project**, or open one of yours. Under **What
+   agents may do**, choose *Read, and propose changes* for it.
+3. Leave the project open and ask your agent: *Review my Semantic Studio project
+   Shop and tell me what to fix first.* It answers from the same review you see.
+4. Then ask: *Propose the definitions my project Shop lacks.* **1 proposal
+   waiting** appears beside Review.
+5. Read each change with its reason, untick what you do not want, and choose
+   **Accept**. **Undo** takes it back. Save when you are happy.
+
+If the agent says it cannot find Semantic Studio, restart the agent, and check
+that Semantic Studio is running and *Let connected agents in* is ticked.
+
 ## Before you connect one
 
 What an agent reads usually goes to the company that runs it. Semantic Studio
