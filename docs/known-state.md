@@ -2787,7 +2787,9 @@ EXPECTED OUTPUT
   the release zip, and python.org ships its standard library as
   `python314.zip`. A person unzipping it could not tell which was the
   application. `release/build.py` unpacks the standard library into
-  `python\stdlib` (the `._pth` names the folder), then refuses any file that
+  `python\stdlib` (the `._pth` names the folder), drops pip's `lib\bin`
+  launchers (each an `.exe` with a zip in it, naming the build machine's
+  Python), then refuses any file that
   is a zip by content; the workflow uploads with `archive: false`.
 
   **The release workflow never publishes, it drafts.** A tag `v*` whose

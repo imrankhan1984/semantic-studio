@@ -111,6 +111,9 @@ def install_packages(lib: Path) -> str:
         [sys.executable, "-m", "pip", "freeze", "--disable-pip-version-check", "--path", str(lib)],
         check=True, capture_output=True, text=True,
     ).stdout
+    # pip's command launchers (uvicorn.exe...): each names the build machine's
+    # Python, so none works here, and each holds a zip of its own.
+    shutil.rmtree(lib / "bin", ignore_errors=True)
     return frozen
 
 
