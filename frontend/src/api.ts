@@ -1060,6 +1060,18 @@ export function downloadOntologyAs(id: string, format: string): Promise<{ blob: 
   return bytes(`/api/ontologies/${encodeURIComponent(id)}/download?format=${encodeURIComponent(format)}`);
 }
 
+/** What the ontology should say before it is published (agent-pack 5.4). */
+export interface Findable {
+  points: { id: string; ok: boolean; says: string; why: string; add: string | null }[];
+  met: number;
+  of: number;
+  header: string | null;
+}
+
+export function getFindable(id: string): Promise<Findable> {
+  return send(`/api/ontologies/${encodeURIComponent(id)}/findable`).then((r) => handle<Findable>(r));
+}
+
 /** The model as a Mermaid class diagram. */
 export function getDiagram(id: string): Promise<{ mermaid: string; shown: number; total: number }> {
   return send(`/api/ontologies/${encodeURIComponent(id)}/diagram`).then((r) =>

@@ -39,9 +39,10 @@ agent* text; the Claude Desktop text starts a program inside the container.
 - *Draft my project Shop from the questions it must answer.*
 - *Write the definitions my model lacks.*
 - *Give me a second opinion on what no rule can check.*
+- *Test what my model adds to your answers.*
 - *Add what is missing for handling returns to my project Shop.*
 
-These eight are also ready-made tasks (MCP prompts), which some agents list for you.
+These nine are also ready-made tasks (MCP prompts), which some agents list for you.
 
 ## When it proposes changes
 
@@ -82,6 +83,14 @@ export or a copy of the project.
 | `compare_versions` | What changed since a release, and what may break |
 | `propose_changes` | Proposes changes, and learns what they would break |
 | `read_proposals` | What was proposed, what you decided, and your notes |
+
+## For an agent that does not run Semantic Studio
+
+In a project, **View**, **Versions**, choose *Agent pack* under **Kept** and
+download. The zip holds a summary to read first, a page for each term, a JSON
+Schema and a JSON-LD context for data, the shapes, your questions with their
+queries, the review's result, and a fingerprint of each file. The documentation
+site you publish carries the same pages, with `llms.txt` at its root.
 
 ## Safety
 

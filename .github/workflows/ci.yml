@@ -120,6 +120,15 @@ jobs:
       # Built to prove the image builds; never pushed anywhere.
       - run: docker build .
 
+  # The review from action.yml, run as somebody else's repository would.
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+        with:
+          path: backend/app/examples/middle-earth.ttl
+
   budgets:
     runs-on: ubuntu-latest
     # Informational. A slow runner reports a missed budget here and the pull

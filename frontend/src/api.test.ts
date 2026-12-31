@@ -248,6 +248,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   removeVersion: () => api.removeVersion("prj-1", "ver-1"),
   downloadVersion: () => api.downloadVersion("prj-1", "now", "xml"),
   downloadOntologyAs: () => api.downloadOntologyAs("ont-1", "xml"),
+  getFindable: () => api.getFindable("ont-1"),
   getDiagram: () => api.getDiagram("ont-1"),
   getRequirements: () => api.getRequirements("prj-1"),
   putRequirements: () =>

@@ -31,25 +31,29 @@ import {
   compareVersion,
   downloadVersion,
   getDiagram,
+  getFindable,
   getVersions,
   keepVersion,
   releaseVersion,
   removeVersion,
   restoreVersion,
   type Comparison,
+  type Findable,
   type VersionList,
 } from "../api";
 import { triggerDownload } from "../download";
 import {
-  FORMATS,
+  DOWNLOADS,
+  FINDABLE_INTRO,
   INTRO,
   LIKELY,
   NONE,
+  PACK_HINT,
   RELEASE_HINT,
   countsLine,
   versionName,
   whyNumber,
-  type FormatId,
+  type DownloadId,
 } from "../versionWords";
 
 interface Props {
@@ -71,7 +75,7 @@ export default function VersionsView({ projectId, ontologyId, revision, onChange
   const [number, setNumber] = useState<string | null>(null);
   const [notes, setNotes] = useState<string | null>(null);
   const [asking, setAsking] = useState<{ id: string; what: "restore" | "remove" } | null>(null);
-  const [format, setFormat] = useState<FormatId>("turtle");
+  const [format, setFormat] = useState<DownloadId>("turtle");
   const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const ids = useId();
@@ -225,8 +229,8 @@ export default function VersionsView({ projectId, ontologyId, revision, onChange
         <p>
           <label>
             Download as{" "}
-            <select value={format} onChange={(e) => setFormat(e.target.value as FormatId)}>
-              {FORMATS.map((f) => (
+            <select value={format} onChange={(e) => setFormat(e.target.value as DownloadId)}>
+              {DOWNLOADS.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.label}
                 </option>
@@ -237,6 +241,7 @@ export default function VersionsView({ projectId, ontologyId, revision, onChange
             Download the model as it is now
           </button>
         </p>
+        {format === "pack" && <p className="hint">{PACK_HINT}</p>}
         {list && list.versions.length === 0 && <p className="hint">{NONE}</p>}
         <ul className="agents-list">
           {list?.versions.map((v) => (
@@ -307,6 +312,7 @@ export default function VersionsView({ projectId, ontologyId, revision, onChange
           ))}
         </ul>
       </section>
+      <Ready ontologyId={ontologyId} revision={revision} />
       <Diagram ontologyId={ontologyId} revision={revision} />
     </section>
   );
@@ -390,6 +396,45 @@ function Changes({ diff }: { diff: Comparison }) {
         </details>
       )}
     </div>
+  );
+}
+
+function Ready({ ontologyId, revision }: { ontologyId: string; revision: number }) {
+  const [found, setFound] = useState<Findable | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    getFindable(ontologyId).then(
+      (answer) => live && setFound(answer),
+      (e: unknown) => live && setError(words(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [ontologyId, revision]);
+  if (!found) return error ? <p className="detail-error">{error}</p> : null;
+  return (
+    <details className="checks-group">
+      <summary>
+        <h4 className="checks-group-heading">
+          Ready to be found and reused: {found.met} of {found.of}
+        </h4>
+      </summary>
+      <p className="hint">{FINDABLE_INTRO}</p>
+      <ul className="versions-ready">
+        {found.points.map((point) => (
+          <li key={point.id}>
+            <strong>
+              <span aria-hidden="true">{point.ok ? "✓" : "○"} </span>
+              {point.ok ? "" : "Missing: "}
+              {point.says}
+            </strong>{" "}
+            {!point.ok && <span className="hint">{point.why}</span>}
+            {point.add && <pre className="agents-paste">{point.add}</pre>}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

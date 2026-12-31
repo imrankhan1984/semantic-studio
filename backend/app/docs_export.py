@@ -82,6 +82,7 @@ from typing import Optional
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import DC, DCTERMS, OWL, RDF, RDFS, SKOS
 
+from . import agent_pack
 from . import axioms
 from .graph_builder import (
     KIND_ANNOTATION_PROPERTY,
@@ -983,6 +984,11 @@ def render_readme(name: str, include_individuals: bool = False) -> str:
         "- `source/original.<ext>` is the exact file you loaded, byte for byte.\n"
         "- `exports/ontology.ttl` is a canonical Turtle reserialization, which "
         "may differ from the original in formatting, prefixes and comments.\n\n"
+        "## For AI agents and programs\n\n"
+        "- `llms.txt` lists every term with its meaning; an agent reads it first.\n"
+        "- `terms/` holds each term as text and as JSON-LD.\n"
+        "- `context.jsonld` and `schema.json` are for data written with this "
+        "ontology.\n\n"
         "## To publish it\n\n"
         "1. Put these files in a GitHub repository, keeping the folder layout.\n"
         "2. Turn on GitHub Pages for that repository (Settings -> Pages).\n\n"
@@ -1046,6 +1052,9 @@ def build_zip(ontology, include_individuals: bool = False) -> bytes:
     styles = (_ASSET_DIR / "styles.css").read_text(encoding="utf-8")
     turtle = ontology.pretty_turtle()
 
+    # Under this export's own term limit, so never PackTooLarge here.
+    agent_files = agent_pack.files_for_agents(graph, ontology.name, None, ontology.label_langs(None))
+
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("index.html", html_doc)
@@ -1065,6 +1074,10 @@ def build_zip(ontology, include_individuals: bool = False) -> bytes:
         # fetch and a published page must make no request; this file is here so
         # the data is available as data, not only embedded in markup.
         zf.writestr("assets/graph-data.json", graph_json)
+        # The same model for agents and programs (agent-pack 5.2): an index
+        # at the site's root, where one looks for it, and a file per term.
+        for path, text in agent_files.items():
+            zf.writestr(path, text)
     data = buffer.getvalue()
 
     # Total-zip guard (AC-20), the response-size cap: the last line of defence,
