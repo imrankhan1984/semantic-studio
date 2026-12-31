@@ -64,4 +64,6 @@ sharing it on a network.
 
 Found a problem or have an idea? [Open an issue](https://github.com/imrankhan1984/semantic-studio/issues).
 
-MIT licensed: see [LICENSE](LICENSE).
+Created by Imran Khan. Licensed under the Apache License 2.0: you may use, change
+and share it, as long as you keep the credit in [NOTICE](NOTICE) and include the
+[LICENSE](LICENSE).

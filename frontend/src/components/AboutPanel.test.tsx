@@ -6,16 +6,16 @@ FILE: frontend/src/components/AboutPanel.test.tsx
 
 SUMMARY
     Tests for AboutPanel: what it says, that what it says about the licence is
-    still true of the LICENSE file, that it behaves as a modal dialog for a
+    still true of the LICENSE and NOTICE files, that it behaves as a modal dialog for a
     keyboard and a screen reader, and that it asks the network for nothing.
 
 BASIC IDEA
     The panel is static text, so most of these are assertions about words. Two
     of them are worth more than they look.
 
-    `the licence facts match the LICENSE file` reads the repository's LICENSE
-    with Vite's ?raw and parses the copyright line out of it. The panel states
-    the holder and the year on its own, so without this test a change to LICENSE
+    `the licence facts match LICENSE and NOTICE` reads both files with Vite's
+    ?raw and parses the copyright line out of NOTICE. The panel states
+    the holder and the year on its own, so without this test a change to either
     would leave the interface making a false statement and nothing would notice.
     It asserts the file loaded first: a ?raw import that silently yields "" is
     the documented trap in this repository's CLAUDE.md, and every assertion
@@ -29,7 +29,7 @@ BASIC IDEA
 
 INPUTS / INPUT SOURCES
     - The component's exported ABOUT copy constants.
-    - frontend/src/index.css and the repository's LICENSE, both read as raw
+    - frontend/src/index.css and the repository's LICENSE and NOTICE, read as raw
       text by Vite.
 
 EXPECTED OUTPUT
@@ -44,6 +44,7 @@ import AboutPanel, { ABOUT } from "./AboutPanel";
 // rather than node:fs, which would need @types/node as a dependency — the same
 // choice focus-visible.test.ts and no-raw-html.test.ts made.
 import LICENSE from "../../../LICENSE?raw";
+import NOTICE from "../../../NOTICE?raw";
 import CSS from "../index.css?raw";
 
 // No auto-cleanup is configured, and every test here renders the same dialog:
@@ -83,10 +84,10 @@ describe("AboutPanel content", () => {
     expect(panelText()).toContain("© 2026 Imran Khan");
   });
 
-  it("names the MIT licence", () => {
+  it("names the Apache licence", () => {
     // AC-6, the licence half.
     open();
-    expect(panelText()).toContain("MIT");
+    expect(panelText()).toContain("Apache License 2.0");
   });
 
   it("carries the as-is no-warranty sentence", () => {
@@ -121,19 +122,22 @@ describe("AboutPanel content", () => {
     expect(link.getAttribute("rel")).toBe("noreferrer");
   });
 
-  it("the licence facts match the LICENSE file", () => {
+  it("the licence facts match LICENSE and NOTICE", () => {
     // AC-6, as a regression rather than as a reading. A ?raw import that
     // resolves to "" passes every assertion below while proving nothing, so
     // prove the file loaded before believing anything it says.
     expect(LICENSE.length).toBeGreaterThan(500);
-    expect(LICENSE).toContain("Permission is hereby granted");
+    expect(LICENSE.trim().startsWith("Apache License")).toBe(true);
+    expect(LICENSE).toContain("Version 2.0, January 2004");
+    expect(NOTICE.length).toBeGreaterThan(50);
 
-    const copyright = LICENSE.match(/Copyright \(c\) (\d{4}) (.+)/);
-    expect(copyright, "no copyright line in LICENSE").not.toBeNull();
+    const copyright = NOTICE.match(/^Copyright (\d{4}) (.+)$/m);
+    expect(copyright, "no copyright line in NOTICE").not.toBeNull();
     const [, year, holder] = copyright!;
 
-    expect(LICENSE.startsWith("MIT License")).toBe(true);
-    expect(ABOUT.licence).toContain("MIT");
+    expect(ABOUT.licence).toContain("Apache License 2.0");
+    expect(NOTICE).toContain(ABOUT.author);
+    expect(NOTICE).toContain(ABOUT.repository);
     expect(ABOUT.licence).toContain(`© ${year} ${holder.trim()}`);
     expect(ABOUT.author).toContain(holder.trim());
   });
