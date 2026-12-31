@@ -151,7 +151,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: imrankhan1984/semantic-studio@v1.6.0
+      - uses: imrankhan1984/semantic-studio@v1.7.0
         with:
           path: ontology        # a project's folder, or one file
           comment: "true"
