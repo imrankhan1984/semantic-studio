@@ -10,7 +10,8 @@ SUMMARY
 
 BASIC IDEA
     An agent never edits. It names changes (*add a class Supplier, a kind of
-    Organization*), and each becomes one of editing.py's own commands, so the
+    Organization*), and each becomes one of editing.py's own commands (a question goes
+    to requirements.py), so the
     rules, the refusals and the undo are the ones a person's edits meet.
 
     The changes are tried first on a copy of the project in a temporary
@@ -55,11 +56,11 @@ from rdflib import BNode, Graph, URIRef
 from rdflib.compare import isomorphic
 from rdflib.namespace import RDF, RDFS, SKOS, XSD
 
-from . import reasoning, review
+from . import reasoning, requirements, review, sparql_exec
 from .editing import CommandError, EditingService, editing_service
 from .graph_builder import labeler
 from .imports import state_path
-from .projects import PROPOSALS_DIR, ProjectError, ProjectStore, locked_iris
+from .projects import PROPOSALS_DIR, REQUIREMENTS, ProjectError, ProjectStore, locked_iris
 from .store import OntologyStore
 
 CHANGES_MAX = 50
@@ -94,7 +95,10 @@ ACTIONS: dict[str, tuple[tuple, tuple]] = {
     "add_rule": (("term", "relationship", "rule"), ("count", "target")),
     "deprecate": (("term",), ("replacement",)),
     "remove": (("term",), ()),
+    "add_question": (("text",), ("sparql", "expect")),
 }
+_EXPECT = {"an answer": requirements.ANSWER, "no answer": requirements.NONE}
+SPARQL_MAX = 20_000
 FIELDS = sorted({f for needs, may in ACTIONS.values() for f in (*needs, *may)})
 
 
@@ -152,11 +156,21 @@ def checked(changes: Any) -> list[dict]:
                 continue
             if value in (None, "") and field in may:
                 continue
+            if field == "sparql":
+                # As written: a line break ends a comment.
+                if not isinstance(value, str) or len(value) > SPARQL_MAX:
+                    raise ProposalError(f"{where}: sparql is a text of at most {SPARQL_MAX:,} characters.")
+                clean[field] = value.strip()
+                continue
             long = field in ("text", "definition")
             # A name is short, so a sentence made with it stays one sentence.
             clean[field] = _text(value, f"{where}: {field}", limit=TEXT_MAX if long else NAME_MAX)
         if clean.get("value_type", "text") not in _TYPES:
             raise ProposalError(f"{where}: value_type is one of {', '.join(_TYPES)}.")
+        if clean.get("expect", "an answer") not in _EXPECT:
+            raise ProposalError(f"{where}: expect is one of {', '.join(_EXPECT)}.")
+        if do == "add_question" and len(clean["text"]) > requirements.QUESTION_MAX:
+            raise ProposalError(f"{where}: a question is at most {requirements.QUESTION_MAX} characters.")
         if do == "add_rule":
             if clean["rule"] not in _RULES:
                 raise ProposalError(f"{where}: rule is one of {', '.join(_RULES)}.")
@@ -209,6 +223,10 @@ def sentence(c: dict) -> str:
         return f"Rule: every {term} has “{c['relationship']}” with {c['rule']}{many}{target}."
     if do == "deprecate":
         return f"Deprecate {term}" + (f"; use {c['replacement']} instead" if "replacement" in c else "") + "."
+    if do == "add_question":
+        how = ", with the query below" if "sparql" in c else ", with no query yet"
+        right = " It is right when there is no answer." if c.get("expect") == "no answer" else ""
+        return f"Ask the model “{c['text']}”{how}.{right}"
     return f"Remove {term} and what is stated about it."
 
 
@@ -328,20 +346,26 @@ def _define(names: _Names, iri: URIRef, text: str, lang: Optional[str]) -> tuple
 
 
 def _run(service: EditingService, pid: str, changes: list[dict]) -> list[tuple]:
-    """The changes run in order; [(change number, document id)] for each step
-    made. CommandError carries the change's number and what was done."""
+    """The changes run in order; [(change number, document id or None, its undo)]
+    for each step made. CommandError carries the change's number and what was done."""
     names = _Names(service, pid)
     done: list[tuple] = []
     for n, change in enumerate(changes):
         try:
             made = None
+            if change["do"] == "add_question":
+                # Kept beside the model, not in it: no undo step, so its own
+                # way back goes with it.
+                expect = _EXPECT[change.get("expect", "an answer")]
+                done.append((n, None, requirements.add_question(service, pid, change["text"], change.get("sparql"), expect)))
+                continue
             for doc, command, args in _commands(names, change):
                 if command == "define":
                     doc, command, args = _define(names, URIRef(made), args["text"], None)
                 result = service.command(pid, doc, command, args)
                 made = result.get("created") or made
-                done.append((n, doc))
-        except (CommandError, ProjectError) as exc:
+                done.append((n, doc, lambda doc=doc: service.undo(pid, doc)))
+        except (CommandError, ProjectError, requirements.RequirementsError, sparql_exec.QueryError) as exc:
             failure = CommandError(str(exc))
             failure.at, failure.done = n, done
             raise failure from exc
@@ -364,7 +388,7 @@ def _copy(pid: str) -> Iterator[tuple[EditingService, str]]:
         projects = ProjectStore(root)
         other = f"prj-{secrets.token_hex(6)}"
         target = projects.dir / other
-        keep = {"project.json", "queries", "data", ".pins"}
+        keep = {"project.json", REQUIREMENTS, "queries", "data", ".pins"}
         target.mkdir()
         for name in keep:
             path = source / name
@@ -552,7 +576,7 @@ def submit(pid: str, agent: str, title: Any, reason: Any, changes: Any) -> dict:
         )
     proposal = {
         "id": f"prp-{secrets.token_hex(6)}", "status": WAITING, "by": agent, "at": _now(), "title": title, "reason": reason,
-        "changes": [{"change": c, "sentence": sentence(_named(pid, c)), "why": c["why"]} for c in clean], "effect": effect,
+        "changes": [{"change": c, "sentence": sentence(_named(pid, c)), "why": c["why"], **({"query": c["sparql"]} if "sparql" in c else {})} for c in clean], "effect": effect,
     }
     with _lock:
         _write(pid, proposal)
@@ -612,14 +636,14 @@ def accept(pid: str, proposal_id: str, keep: Any, note: Any = None) -> dict:
         try:
             done = _run(editing_service, pid, chosen)
         except CommandError as exc:
-            for _, doc in reversed(getattr(exc, "done", [])):
-                editing_service.undo(pid, doc)
+            for *_, undo in reversed(getattr(exc, "done", [])):
+                undo()
             raise ProposalError(f"Nothing was changed. “{said(exc)}” is refused: {exc}") from exc
         for n, change in enumerate(proposal["changes"]):
             change["accepted"] = n in keep
-        proposal.update(status=ACCEPTED, decidedAt=_now(), note=note, steps=len(done))
+        proposal.update(status=ACCEPTED, decidedAt=_now(), note=note, steps=sum(doc is not None for _, doc, _ in done))
         _write(pid, proposal)
-        return {"proposal": proposal, "documents": sorted({doc for _, doc in done})}
+        return {"proposal": proposal, "documents": sorted({doc for _, doc, _ in done if doc})}
 
 
 def refuse(pid: str, proposal_id: str, note: Any = None) -> dict:

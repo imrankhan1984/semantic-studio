@@ -42,7 +42,7 @@ from typing import Any, Callable, Optional
 from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import OWL, RDF, RDFS, SKOS
 
-from . import axioms, imports as imports_mod, proposals, reasoning, review, settings, sparql_exec
+from . import axioms, imports as imports_mod, proposals, reasoning, requirements, review, settings, sparql_exec
 from .agent_access import OFF, PROPOSE, Agent, agents
 from .editing import NotOpen, editing_service, project_store
 from .graph_builder import labeler, node_details, search_nodes, term_kind
@@ -549,6 +549,7 @@ _CHANGE = {
         "why": {"type": "string", "description": "One sentence for the person: why this change."},
         **{f: {"type": "integer" if f == "count" else "string"} for f in proposals.FIELDS},
         "rule": {"type": "string", "enum": list(proposals._RULES)},
+        "expect": {"type": "string", "enum": list(proposals._EXPECT)},
         "value_type": {"type": "string", "enum": list(proposals._TYPES)},
     },
     "required": ["do", "why"], "additionalProperties": False,
@@ -581,6 +582,8 @@ def propose_changes(agent: Agent, project: str, title: str, reason: str, changes
     add_rule: term, relationship, rule, count?, target?
     deprecate: term, replacement?
     remove: term
+    add_question: text, sparql?, expect? (what the model must answer; right
+    when there is an answer, or with "no answer" when there is none)
     Search first: do not add what is already there. Keep a proposal to one
     subject. If one change is refused, nothing is proposed and you are told
     why."""
@@ -604,6 +607,26 @@ def propose_changes(agent: Agent, project: str, title: str, reason: str, changes
 
 propose_tool = TOOLS["propose_changes"]
 propose_tool.reads = False
+
+
+@tool("project", project=PROJECT)
+def read_requirements(project: str) -> dict:
+    """What a project's model is for, the questions it must answer and whether
+    it does, and which of its terms no question uses. Read it before you
+    propose what the model should hold."""
+    pid = _project(project)
+    held, found = requirements.read(project_store, pid), requirements.results(editing_service, pid)
+    answer: dict = {"note": NOTE, **{f: held[f] for f in requirements.FIELDS if held[f]}}
+    answer["questions"] = [
+        {"question": q["text"], "result": {"pass": "as it should be", "fail": "not as it should be", "notYet": "not asked yet"}[q["verdict"]],
+         "says": q["says"]}
+        for q in found["questions"]
+    ]
+    if not answer["questions"]:
+        answer["help"] = "There are no questions yet. Ask the person what the model must answer, and propose them with add_question."
+    if found["unused"]["terms"]:
+        answer["termsNoQuestionUses"] = [t["name"] for t in found["unused"]["terms"]]
+    return answer
 
 
 @tool("project", project=PROJECT)
@@ -659,6 +682,29 @@ PROMPTS = {
         "search_terms, and what I decided before with read_proposals. Then use propose_changes, one subject at a time, "
         "each change with a reason I can judge. Read what the answer says would break; if a contradiction would come, "
         "propose a repair. End by telling me what waits for me and what you were unsure of.",
+    ),
+    "draft_from_questions": (
+        "Draft a model from the questions it must answer", ("project",),
+        "Draft my model “{project}” in Semantic Studio from what it must answer. Read read_requirements. If purpose or "
+        "questions are missing, ask me about them first and propose the questions I agree to with add_question. Look for "
+        "terms that exist already with search_terms. Then propose, with propose_changes, only the classes, relationships "
+        "and attributes a question needs, each with the question it serves as its why, and each question's query. Tell me "
+        "which questions the draft would answer and which it would not.",
+    ),
+    "write_missing_definitions": (
+        "Write the definitions my model lacks", ("project",),
+        "Run review_model on my project “{project}” in Semantic Studio and find the terms with no definition. Read each "
+        "with describe_term and its neighbors with read_part. Propose a definition for each with set_definition: one "
+        "sentence that says what kind of thing it is and what sets it apart from the others of that kind, not using the "
+        "term itself. Where the model does not show what a term means, do not guess: list it for me instead.",
+    ),
+    "second_opinion": (
+        "Give an opinion on what no rule can check", ("project",),
+        "Give a second opinion on my project “{project}” in Semantic Studio. Run review_model first and do not repeat it. "
+        "Then read the model and look for what no rule can decide: one class that mixes two ideas, a part or a role "
+        "modeled as a kind, a name that says something else than its definition, a relationship that should be a class, "
+        "two terms that mean the same. Give at most five, each with the term, what makes you think so and what you would "
+        "do. Say that these are your opinions. Change nothing unless I ask.",
     ),
     "check_a_name_exists": (
         "Find whether an idea is already in an ontology", ("ontology", "idea"),

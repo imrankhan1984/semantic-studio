@@ -906,9 +906,9 @@ export type ReviewVerdict = "fail" | "look" | "pass" | "notYet";
 export interface ReviewFinding {
   iri: string | null;
   sentence: string;
-  from: "reasoning" | "questions" | "checks" | "shapes";
+  from: "reasoning" | "questions" | "requirements" | "checks" | "shapes";
   /** The saved query an unanswered question is. */
-  query?: string;
+  query?: string | null;
   block?: CheckFinding["block"];
   doc?: ProjectDocName;
 }
@@ -944,6 +944,49 @@ export function reviewProject(pid: string, imports: boolean): Promise<ReviewResu
   }).then((r) => handle<ReviewResult>(r));
 }
 
+/** What a model is for and must answer (requirements 5, D-147). */
+export interface Requirements {
+  purpose: string;
+  scope: string;
+  outOfScope: string;
+  audience: string;
+  questions: { id: string; text: string; query: string | null; expect: "answer" | "none" | "same"; rows: string[][] }[];
+  version: number;
+}
+
+export interface RequirementResults {
+  questions: { id: string; text: string; verdict: "pass" | "fail" | "notYet"; says: string }[];
+  counts: { pass: number; fail: number; notYet: number };
+  unused: { terms: { iri: string; name: string }[]; total: number; of?: number };
+  revision: number;
+}
+
+const requirementsOf = (pid: string) => `/api/projects/${encodeURIComponent(pid)}/requirements`;
+
+export function getRequirements(pid: string): Promise<Requirements> {
+  return send(requirementsOf(pid)).then((r) => handle<Requirements>(r));
+}
+
+export function putRequirements(pid: string, data: Requirements): Promise<Requirements> {
+  return send(requirementsOf(pid), { method: "PUT", headers: JSON_WRITE, body: JSON.stringify(data) }).then((r) =>
+    handle<Requirements>(r),
+  );
+}
+
+export function runRequirements(pid: string): Promise<RequirementResults> {
+  return send(`${requirementsOf(pid)}/run`, { method: "POST", headers: CLIENT_HEADER }).then((r) =>
+    handle<RequirementResults>(r),
+  );
+}
+
+/** Today's answer becomes the one expected. */
+export function keepAnswer(pid: string, question: string): Promise<Requirements> {
+  return send(`${requirementsOf(pid)}/${encodeURIComponent(question)}/keep`, {
+    method: "POST",
+    headers: CLIENT_HEADER,
+  }).then((r) => handle<Requirements>(r));
+}
+
 /** An agent's proposal (agent-proposals 5.3): what it wants changed, what
  *  that would do, and what a person decided. */
 export interface Proposal {
@@ -953,7 +996,7 @@ export interface Proposal {
   at: string;
   title: string;
   reason: string;
-  changes: { sentence: string; why: string; accepted?: boolean }[];
+  changes: { sentence: string; why: string; accepted?: boolean; query?: string }[];
   effect: {
     breaks: string[];
     breaksTotal: number;

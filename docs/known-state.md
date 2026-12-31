@@ -4059,3 +4059,18 @@ EXPECTED OUTPUT
   **What it does not stop.** A program running as the person can call the
   page's own routes or edit the files; no key inside the application can
   change that, and `docs/agents.md` says so.
+
+- **Requirements** (2026-12-31, spec `requirements`, D-147). A project's
+  purpose, scope and questions, in `requirements.json`.
+
+  **A right answer is not always an answer.** The review counted a query with
+  no result as a failure, so *which orders have no customer?* failed exactly
+  when the model was right. A question now says what is right: an answer, none,
+  or the one kept.
+
+  **Kept answers are compared as terms**, with type, language and datatype, and
+  a blank node as *something*, since its name changes with every parse. An
+  empty answer is refused, or *the same 0 answers* would pass for ever.
+
+  **A question an agent proposes is no undo step.** It lives beside the model,
+  so `add_question` hands back its own way back for a proposal that fails.
