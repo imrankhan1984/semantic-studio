@@ -124,3 +124,35 @@ All dependencies are permissive open source:
 | pySHACL, SHACL validation | Apache-2.0 |
 | OWL-RL (installed with pySHACL) | W3C Software License |
 | truststore, the operating system's certificates | MIT |
+
+## Review an ontology without opening the application
+
+```bash
+cd backend
+python -m app.check path/to/project-folder
+python -m app.check model.ttl --shapes shapes.ttl --markdown
+```
+
+It gives the answer the **Review** button gives and never writes the files. It
+ends with 0, with 1 when something needs work, or with 2 when it could not look.
+`--strict` ends with 1 unless every question is answered and good. In the Windows
+download, use `python\python.exe -m app.check`.
+
+On GitHub, the same on every pull request:
+
+```yaml
+name: Review the ontology
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write   # only for comment: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: imrankhan1984/semantic-studio@v1.6.0
+        with:
+          path: ontology        # a project's folder, or one file
+          comment: "true"
+```

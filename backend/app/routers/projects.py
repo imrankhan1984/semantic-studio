@@ -85,6 +85,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from .. import proposals, reasoning, references, requirements, review, settings, versions, vocabularies
+from ..agent_pack import PackTooLarge
 from ..dependencies import SourceMoved
 from ..editing import (
     AlreadyDefined,
@@ -969,9 +970,16 @@ def remove_version(pid: str, version: str) -> dict:
 
 @router.get("/{pid}/versions/{version}/download")
 def download_version(pid: str, version: str, format: str = Query(default="turtle", max_length=20)) -> Response:
-    """A version, or the model as it stands (`now`), whole, in one file."""
+    """A version, or the model as it stands (`now`), whole, in one file, or
+    as an agent pack (agent-pack 5.1)."""
     with _version_errors():
-        data, name, media = versions.download(pid, version, format)
+        if format == "pack":
+            try:
+                (data, name), media = versions.pack(pid, version), "application/zip"
+            except (PackTooLarge, reasoning.AlreadyRunning) as exc:
+                raise versions.VersionError(str(exc)) from exc
+        else:
+            data, name, media = versions.download(pid, version, format)
     return Response(content=data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 

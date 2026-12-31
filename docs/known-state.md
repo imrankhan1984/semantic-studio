@@ -4095,3 +4095,23 @@ EXPECTED OUTPUT
 
   **Mermaid only.** An SVG would need a layout on the server; Mermaid text is
   drawn by the place it is pasted, and the graph's PNG export stays.
+
+- **Agent pack** (2026-12-31, spec `agent-pack`, D-149). The model for whoever
+  does not run this application.
+
+  **An index first.** An agent handed a whole Turtle file pays for all of it
+  and reads it badly, so `llms.txt` names each term in a line and each has a
+  file. The documentation site carries the same files at its root.
+
+  **What is required comes from shapes, never from a domain.** `rdfs:domain`
+  says what a thing is, not what it must have, so a class with no shape
+  requires nothing in `schema.json`.
+
+  **A name two terms share is left out of the context**, or one of them would
+  be written as the other.
+
+  **The review from a terminal** opens a copy, so it can never save, and points
+  `SEMANTIC_STUDIO_DATA_DIR` at a temporary folder before the application is
+  imported: a check reads nobody's library or keys. A lone file's own
+  namespace is the one most of its terms are in, since the design checks read
+  own terms alone.

@@ -44,7 +44,7 @@ from typing import Optional
 
 from rdflib import Graph
 
-from . import compare, settings
+from . import agent_pack, compare, requirements, review, settings
 from .editing import VERSION, CommandError, editing_service, parse_turtle
 from .projects import VERSIONS_DIR
 
@@ -261,6 +261,47 @@ def remove(pid: str, vid: str) -> None:
     shutil.rmtree(_folder(pid) / vid)
 
 
+def pack(pid: str, vid: str) -> tuple[bytes, str]:
+    """A version, or the model as it stands, for an agent (agent-pack 5.1):
+    with its questions, and for the model as it stands its review now."""
+    primary = editing_service.primary(pid)
+    model = _graph(pid, vid)
+    shapes = Graph()
+    if vid == NOW:
+        for document in editing_service.shapes_docs(pid):
+            with document.lock:
+                shapes += document.graph
+    else:
+        base = editing_service.projects.manifest(pid)["baseIri"]
+        for f, text in _texts(pid, _get(pid, vid)):
+            if f.get("role") == "shapes":
+                shapes += parse_turtle(text, settings.parse_timeout(), base)
+    held = requirements.read(editing_service.projects, pid)
+    saved = {q["id"]: q for q in editing_service.projects.queries(pid).list()}
+    asked = [
+        {"question": q["text"], "sparql": saved[q["query"]]["sparql"], "expected": [r[1] for r in q["rows"]] or None}
+        for q in held["questions"] if q["query"] in saved
+    ] or [{"question": q["name"], "sparql": q["sparql"], "expected": None} for q in saved.values()]
+    told = None
+    if vid == NOW:
+        found = review.run(pid)
+        told = {
+            "reviewed": datetime.now(timezone.utc).isoformat(timespec="seconds"), "sentence": found["sentence"],
+            "parts": [{"question": p["id"], "verdict": p["verdict"], "says": p["sentence"], "notes": p["notes"],
+                       "findings": [f["sentence"] for f in p["findings"]]} for p in found["parts"]],
+        }
+    data = agent_pack.build_pack(
+        model, editing_service.projects.manifest(pid)["name"], shapes=shapes, langs=primary.ontology.label_langs(None), questions=asked,
+        requirements={f: held[f] for f in requirements.FIELDS if held[f]} or None, review=told,
+    )
+    return data, _stem(pid, vid) + "-agent-pack.zip"
+
+
+def _stem(pid: str, vid: str) -> str:
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", editing_service.projects.manifest(pid)["name"]).strip("-.") or "model"
+    return stem + ("" if vid == NOW else "-" + re.sub(r"[^A-Za-z0-9._-]+", "-", _get(pid, vid)["name"])[:40])
+
+
 def download(pid: str, vid: str, form: str) -> tuple[bytes, str, str]:
     """(bytes, file name, media type): the whole model as one file."""
     if form not in FORMATS:
@@ -268,7 +309,4 @@ def download(pid: str, vid: str, form: str) -> tuple[bytes, str, str]:
     editing_service.primary(pid)
     writer, ending, media = FORMATS[form]
     data = _graph(pid, vid).serialize(format=writer, encoding="utf-8")
-    manifest = editing_service.projects.manifest(pid)
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", manifest["name"]).strip("-.") or "model"
-    version = "" if vid == NOW else "-" + re.sub(r"[^A-Za-z0-9._-]+", "-", _get(pid, vid)["name"])[:40]
-    return data, f"{stem}{version}.{ending}", media
+    return data, f"{_stem(pid, vid)}.{ending}", media

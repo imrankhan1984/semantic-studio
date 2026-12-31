@@ -64,7 +64,7 @@ Both suites must pass before any change is considered done, and locally both
 run everything, budgets included.
 
 **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to
-`main`. Four jobs block: `backend-linux` (Python 3.12, the Docker image's),
+`main`. Five jobs block (the fifth, `action`, runs `action.yml` on an example): `backend-linux` (Python 3.12, the Docker image's),
 `backend-windows` (Python 3.14), `frontend` (`npm run test:ci`, `tsc -b`,
 `vite build`) and `docker` (`docker build .`). `budgets` only reports. A build
 is not done until CI is green on its pull request.
@@ -269,7 +269,7 @@ backend/app/
   agent_access.py    Which AI agents may use the app and what of it (D-145): each
                      agent's key kept as its SHA-256, the projects and the
                      library opened to agents, what they did lately
-  agent_tools.py     The agents' fourteen tools, twelve reading and two for proposals, and the eight ready-made
+  agent_tools.py     The agents' fourteen tools, twelve reading and two for proposals, and the nine ready-made
                      tasks; every answer with file text marks it as data
   requirements.py    What a model is for and must answer (D-147): requirements.json,
                      each question judged against a right answer, terms unused
@@ -277,6 +277,12 @@ backend/app/
                      change notes and KGCL (D-148)
   versions.py        Restore points and releases in .versions/, going back, the
                      standard formats
+  agent_pack.py      The model for agents and programs (D-149): llms.txt, a file
+                     per term, context, schema, and the pack; the docs site
+                     carries the same files
+  findable.py        What an ontology should say before it is published
+  check.py           `python -m app.check <path>`: the review from a terminal, and
+                     action.yml's
   diagrams.py        A model as a Mermaid class diagram
   proposals.py       What agents want to change (D-146): tried on a copy, its
                      effect told, kept in .proposals/, accepted by a person only
@@ -640,6 +646,9 @@ leaves one behind.
 - A question's kept answer is written by `requirements.keep_answer` alone; the page's save carries it over and never sends one (D-147). [Requirements]
 - The Requirements page saves one save after another, each naming the version the last one gave, and saves when it goes: a field taken away gives no blur. [Requirements]
 - With questions on the Requirements page the review judges those, else the saved queries as before. [Requirements]
+- `check.py` copies the path to a temporary folder and never follows a link; the files it reviews are never written (D-149). [Agent pack]
+- `action.yml` hands its inputs to the shell as variables, never as its text. [Agent pack]
+- The files for agents hold no individual, as the documentation holds none unless asked (D-038). [Agent pack]
 - Two versions are compared term by term, rules as the sentences they say: a blank node's name changes with every parse (D-148). [Versions]
 - A release never answers the comments question: a file that holds comments is refused, and SetVersion undone. [Versions]
 - A kept version's files are hashed and checked before use, and written under `.making-` until whole. [Versions]

@@ -145,7 +145,8 @@ def _zip(ttl: str, **kw) -> zipfile.ZipFile:
 
 def test_zip_contains_expected_entries():
     zf = _zip(OWL_TTL)
-    names = set(zf.namelist())
+    # The files for agents are test_agent_pack.py's.
+    names = {n for n in zf.namelist() if not n.startswith("terms/") and n not in ("llms.txt", "context.jsonld", "schema.json")}
     assert names == {
         "index.html",
         ".nojekyll",

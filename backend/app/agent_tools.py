@@ -609,13 +609,19 @@ propose_tool = TOOLS["propose_changes"]
 propose_tool.reads = False
 
 
-@tool("project", project=PROJECT)
-def read_requirements(project: str) -> dict:
+@tool(
+    "project", project=PROJECT,
+    questions_only={"type": "boolean", "description": "Only the questions, with no answer or result, to try them first without the model."},
+)
+def read_requirements(project: str, questions_only: bool = False) -> dict:
     """What a project's model is for, the questions it must answer and whether
     it does, and which of its terms no question uses. Read it before you
     propose what the model should hold."""
     pid = _project(project)
-    held, found = requirements.read(project_store, pid), requirements.results(editing_service, pid)
+    held = requirements.read(project_store, pid)
+    if questions_only:
+        return {"note": NOTE, "questions": [q["text"] for q in held["questions"]]}
+    found = requirements.results(editing_service, pid)
     answer: dict = {"note": NOTE, **{f: held[f] for f in requirements.FIELDS if held[f]}}
     answer["questions"] = [
         {"question": q["text"], "result": {"pass": "as it should be", "fail": "not as it should be", "notYet": "not asked yet"}[q["verdict"]],
@@ -705,6 +711,14 @@ PROMPTS = {
         "modeled as a kind, a name that says something else than its definition, a relationship that should be a class, "
         "two terms that mean the same. Give at most five, each with the term, what makes you think so and what you would "
         "do. Say that these are your opinions. Change nothing unless I ask.",
+    ),
+    "what_the_model_adds": (
+        "Test what a model adds to an agent's answers", ("project",),
+        "Find out what my project “{project}” in Semantic Studio adds to your answers. First call read_requirements with "
+        "questions_only true, and answer each question from what you know, before you read anything else; write those "
+        "answers down. Then answer each again with run_query and describe_term. Then call read_requirements without "
+        "questions_only and judge both sets by the results. Give me a table: the question, right or wrong without the "
+        "model, right or wrong with it. Say where the model made no difference, and do not change your first answers.",
     ),
     "check_a_name_exists": (
         "Find whether an idea is already in an ontology", ("ontology", "idea"),

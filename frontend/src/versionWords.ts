@@ -36,6 +36,14 @@ export const FORMATS = [
 ] as const;
 export type FormatId = (typeof FORMATS)[number]["id"];
 
+/** What a project's version can be downloaded as: the formats, and the pack. */
+export const DOWNLOADS = [...FORMATS, { id: "pack", label: "Agent pack (.zip)" }] as const;
+export type DownloadId = (typeof DOWNLOADS)[number]["id"];
+export const PACK_HINT =
+  "An agent pack is for an AI agent that does not run Semantic Studio: a summary, one page a term, a JSON Schema, the shapes, your questions with their queries, and the review's result.";
+export const FINDABLE_INTRO =
+  "What others need before they can find, open and reuse your ontology. Add the missing lines in Turtle, on the line that says owl:Ontology.";
+
 export const versionName = (v: KeptVersion): string => (v.kind === "release" ? `Release ${v.version}` : v.name);
 
 const count = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}`;

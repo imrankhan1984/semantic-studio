@@ -76,6 +76,9 @@ What Semantic Studio does, page by page. To install it, see the README.
   the version before. Download any version, or the model as it is, as Turtle,
   RDF/XML, JSON-LD or N-Triples (a library ontology too, in **View**), and copy
   the model as a Mermaid diagram for a README or a wiki.
+- **Ready to be found and reused** (in **Versions**): what your ontology should say
+  before you publish it, such as its license, with the line to add.
+- **Review from a terminal or on GitHub**: see [Development](development.md).
 - **Review my model** (**Review**, beside *Save* in a project): one press answers
   four questions, with what to fix first. *Is it consistent?* names a class that
   can never have members and why (*every Van must have at least 2 wheels, and

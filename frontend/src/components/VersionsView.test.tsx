@@ -51,6 +51,15 @@ vi.mock("../api", () => ({
   },
   removeVersion: async (...a: unknown[]) => void calls.push(["remove", ...a]),
   downloadVersion: async () => ({ blob: new Blob(), filename: "x.ttl" }),
+  getFindable: async () => ({
+    points: [
+      { id: "title", ok: true, says: "It has a title.", why: "", add: null },
+      { id: "license", ok: false, says: "It has a license.", why: "Without one, nobody may reuse it.", add: "dcterms:license <x> ;" },
+    ],
+    met: 1,
+    of: 2,
+    header: null,
+  }),
   getDiagram: async () => ({ mermaid: "classDiagram", shown: 1, total: 1 }),
 }));
 import VersionsView from "./VersionsView";
@@ -87,6 +96,13 @@ it("fills the release from what changed since the last one, and sends what is ed
   await press("Release 2.0.0");
   expect(calls).toEqual([["release", "p", "2.0.0", "My words."]]);
   expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("says what is missing before it can be reused, in words, with the line to add", async () => {
+  await open();
+  expect(screen.getByText("Ready to be found and reused: 1 of 2")).toBeTruthy();
+  expect(screen.getByText(/Missing:/).textContent).toContain("It has a license.");
+  expect(screen.getByText("dcterms:license <x> ;")).toBeTruthy();
 });
 
 it("starts at 1.0.0 with no version at all", async () => {

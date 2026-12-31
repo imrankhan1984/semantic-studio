@@ -1,0 +1,51 @@
+# Review an ontology on every change (agent-pack 5.6, D-149): the answer the
+# Review button gives, on the run's page and, when asked, on the pull request.
+# The inputs reach the shell as variables, never as its text.
+name: Semantic Studio review
+description: Is the ontology consistent, does it answer its questions, is it well designed, is its data valid?
+branding:
+  icon: check-circle
+  color: purple
+inputs:
+  path:
+    description: A Semantic Studio project's folder, or one ontology file
+    required: true
+  shapes:
+    description: SHACL rules, with one ontology file
+    default: ""
+  strict:
+    description: "true stops unless every question is answered and good"
+    default: "false"
+  comment:
+    description: "true writes the result on the pull request; the job needs pull-requests: write"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check -r "$GITHUB_ACTION_PATH/backend/requirements.txt"
+    - shell: bash
+      env:
+        REVIEW_PATH: ${{ inputs.path }}
+        REVIEW_SHAPES: ${{ inputs.shapes }}
+        REVIEW_STRICT: ${{ inputs.strict }}
+        REVIEW_COMMENT: ${{ inputs.comment }}
+        PULL_REQUEST: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        options=(--markdown)
+        if [ -n "$REVIEW_SHAPES" ]; then options+=(--shapes "$REVIEW_SHAPES"); fi
+        if [ "$REVIEW_STRICT" = "true" ]; then options+=(--strict); fi
+        result="$RUNNER_TEMP/semantic-studio-review.md"
+        code=0
+        PYTHONPATH="$GITHUB_ACTION_PATH/backend" python -m app.check "${options[@]}" -- "$REVIEW_PATH" > "$result" || code=$?
+        cat "$result"
+        cat "$result" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$REVIEW_COMMENT" = "true" ] && [ -n "$PULL_REQUEST" ] && [ -s "$result" ]; then
+          gh pr comment "$PULL_REQUEST" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body-file "$result" \
+            || echo "::warning::The review could not be written on the pull request. The job needs pull-requests: write."
+        fi
+        exit "$code"

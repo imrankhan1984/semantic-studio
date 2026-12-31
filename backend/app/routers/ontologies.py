@@ -101,7 +101,7 @@ from rdflib.namespace import RDFS, SKOS
 from starlette.concurrency import run_in_threadpool
 
 # Delegate the real work to the domain modules.
-from .. import diagrams, parse_errors, provenance, settings
+from .. import diagrams, findable, parse_errors, provenance, settings
 from ..docs_export import DocsExportError, build_zip
 from ..embedded_queries import MAX_TEXT_CHARS as MAX_QUERY_CHARS
 from ..embedded_queries import list_embedded_queries
@@ -1037,6 +1037,15 @@ def get_diagram(oid: str) -> dict:
     graph = imports_mod.view_graph(ontology, False, settings.parse_timeout())
     with ontology.reading():
         return diagrams.mermaid(graph, ontology.label_langs(None))
+
+
+@router.get("/{oid}/findable")
+def get_findable(oid: str) -> dict:
+    """What the file should say before it is published (agent-pack 5.4)."""
+    ontology = _get_or_404(oid)
+    graph = imports_mod.view_graph(ontology, False, settings.parse_timeout())
+    with ontology.reading():
+        return findable.check(graph)
 
 
 @router.get("/{oid}/download")
