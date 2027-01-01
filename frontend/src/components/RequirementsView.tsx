@@ -318,7 +318,7 @@ export default function RequirementsView({ projectId, ontologyId, revision, onQu
               ref={adder}
               value={asking}
               maxLength={300}
-              placeholder="Which suppliers deliver to Grenoble?"
+              placeholder="Which suppliers deliver to Paris?"
               onChange={(e) => setAsking(e.target.value)}
             />{" "}
             <button type="submit" className="primary" aria-disabled={!asking.trim()}>

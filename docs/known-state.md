@@ -2675,10 +2675,10 @@ EXPECTED OUTPUT
   to the card's ⋮.
 
 - **Corporate network** (2026-10-30, spec `external-access` v1.7 Stage 4,
-  Section 5.5, backlog X-7, D-070 and D-123). Behind Zscaler every outbound
+  Section 5.5, backlog X-7, D-070 and D-123). Behind a company proxy every outbound
   feature failed twice over: the broker connected directly with
   `trust_env=False`, and Python's own certificate list does not hold the
-  company root Zscaler re-signs with. The broker now chooses a proxy per
+  company root that proxy re-signs with. The broker now chooses a proxy per
   request and trusts what the operating system trusts.
 
   **The system proxy is the default and is read every time.**

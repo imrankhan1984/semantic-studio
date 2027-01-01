@@ -17,7 +17,7 @@ BASIC IDEA
     name; an absolute-form `GET http://...` it answers itself. TLS servers
     present certificates from tests/tls/, signed by one of two test roots:
     *system*, which plays the operating system's store, and *company*, which
-    plays the Zscaler root the user adds as a file.
+    plays the company root the user adds as a file.
 
     The security claims are counts at the recording proxy, as in
     test_network_broker.py: "refused before the proxy" means zero connections
@@ -787,4 +787,4 @@ def test_the_route_counts_the_bytes_itself(monkeypatch):
 def test_the_name_kept_is_a_plain_file_name():
     data = (TLS / "company-ca.pem").read_bytes()
     assert _upload_ca("../../root<x>.pem", data).json()["caFile"]["name"] == "rootx.pem"
-    assert _upload_ca("C:\\Users\\me\\Zscaler Root.cer", data).json()["caFile"]["name"] == "Zscaler Root.cer"
+    assert _upload_ca("C:\\Users\\me\\Company Root.cer", data).json()["caFile"]["name"] == "Company Root.cer"

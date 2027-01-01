@@ -344,7 +344,7 @@ describe("NetworkPanel, Connection (Stage 4)", () => {
   it("Choose a file opens the browser's picker, and a chosen file is named (AC-45)", async () => {
     uploadNetworkCertificate.mockResolvedValue({
       ...CONNECTION,
-      caFile: { name: "ZscalerRootCA.pem", sha256: "0123456789abcdef".repeat(4) },
+      caFile: { name: "CompanyRootCA.pem", sha256: "0123456789abcdef".repeat(4) },
     });
     await renderPanel();
     const picker = screen.getByTestId("network-ca-file") as HTMLInputElement;
@@ -356,13 +356,13 @@ describe("NetworkPanel, Connection (Stage 4)", () => {
     fireEvent.click(choose);
     expect(click).toHaveBeenCalledTimes(1);
 
-    const file = new File(["-----BEGIN CERTIFICATE-----"], "ZscalerRootCA.pem");
+    const file = new File(["-----BEGIN CERTIFICATE-----"], "CompanyRootCA.pem");
     await act(async () => {
       fireEvent.change(picker, { target: { files: [file] } });
     });
     expect(uploadNetworkCertificate).toHaveBeenCalledWith(file);
-    expect(section().textContent).toContain("Also trusted: ZscalerRootCA.pem (SHA-256 0123456789ab).");
-    expect(connectionStatus().textContent).toContain("Added ZscalerRootCA.pem");
+    expect(section().textContent).toContain("Also trusted: CompanyRootCA.pem (SHA-256 0123456789ab).");
+    expect(connectionStatus().textContent).toContain("Added CompanyRootCA.pem");
   });
 
   it("a refused file says why under the button and is described by it", async () => {
@@ -385,9 +385,9 @@ describe("NetworkPanel, Connection (Stage 4)", () => {
     removeNetworkCertificate.mockResolvedValue(CONNECTION);
     await renderPanel(POLICY, ACTIVITY, {
       ...CONNECTION,
-      caFile: { name: "ZscalerRootCA.pem", sha256: "f".repeat(64) },
+      caFile: { name: "CompanyRootCA.pem", sha256: "f".repeat(64) },
     });
-    const remove = screen.getByRole("button", { name: "Remove the certificate file ZscalerRootCA.pem" });
+    const remove = screen.getByRole("button", { name: "Remove the certificate file CompanyRootCA.pem" });
     remove.focus();
     await act(async () => {
       fireEvent.click(remove);
