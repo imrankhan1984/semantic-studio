@@ -7,7 +7,7 @@ them, and the keys protect nothing.
 | File | What it is |
 | --- | --- |
 | `system-ca.pem` | *Semantic Studio Test System Root*: plays the operating system's store (SSL_CERT_FILE) |
-| `company-ca.pem`, `company-ca.der` | *Semantic Studio Test Company Root*: plays the Zscaler root a user adds as a file; the DER copy tests the conversion |
+| `company-ca.pem`, `company-ca.der` | *Semantic Studio Test Company Root*: plays the company root a user adds as a file; the DER copy tests the conversion |
 | `system-site.pem`, `.key` | A server certificate for `system.test` and `www.w3.org`, signed by the system root |
 | `company-site.pem`, `.key` | A server certificate for `secure.test` and `www.w3.org`, signed by the company root |
 

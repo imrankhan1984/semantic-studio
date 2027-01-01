@@ -98,7 +98,7 @@ approval: every new site is still asked about first.
   apply on **Save**. Proxy auto-configuration (PAC) files and proxy
   passwords are not supported.
 - **Certificates.** Semantic Studio trusts the certificates your operating
-  system trusts, so a company root that Windows already trusts (Zscaler's,
+  system trusts, so a company root that Windows already trusts (a security proxy's,
   for example) needs no step. If it does not, add the company's root
   certificate file (`.pem`, `.crt` or `.cer`, at most 1 MB): it is added to
   the trusted set, never in its place. Certificate checking cannot be
