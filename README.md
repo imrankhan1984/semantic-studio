@@ -56,11 +56,23 @@ sharing it on a network.
 4. Choose **New project** to build your own, or **Open a file** to load one
    (Turtle, RDF/XML, OWL, JSON-LD, N-Triples, TriG and more).
 
+## User guide
+
+The [user guide](docs/user-guide.md) explains each page and feature:
+
+- [Home](docs/user-guide.md#home)
+- [Loading ontologies](docs/user-guide.md#loading-ontologies)
+- [Exploring the graph](docs/user-guide.md#exploring-the-graph)
+- [Building queries visually](docs/user-guide.md#building-queries-visually)
+- [Projects](docs/user-guide.md#projects)
+- [Checking and releasing a model](docs/user-guide.md#checking-and-releasing-a-model)
+- [Working with an AI agent](docs/user-guide.md#working-with-an-ai-agent)
+- [Publishing documentation](docs/user-guide.md#publishing-documentation)
+
 ## Learn more
 
 | To | Read |
 | --- | --- |
-| Learn each page and feature | [User guide](docs/user-guide.md) |
 | Connect Claude or another AI agent, with a five-minute tutorial | [AI agents](docs/agents.md) |
 | Set limits, a company proxy or certificates, or find your files | [Settings, network and data](docs/settings-and-data.md) |
 | Run it from source, or change the code | [Development](docs/development.md) |

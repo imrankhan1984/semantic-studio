@@ -116,6 +116,9 @@ open the pull request (or hand over the link where the pull request is someone
 else's to open), and wait for `backend-linux`, `backend-windows`, `frontend` and
 `docker` to pass. The `budgets` job reports and does not block, but read it: a
 budget missed there is worth a sentence in the report.
+- **Every document a user reads**: go through the list in `CLAUDE.md`, convention 7,
+  one by one, whatever the spec says about documents. `test_docs.py` catches a
+  missing name, never a sentence that became false.
 
 ## Step 7 — Report
 

@@ -56,7 +56,7 @@ app writes into the real per-user ontology library.
 ## Testing
 
 ```bash
-cd backend  && python -m pytest tests    # 2845 tests (+2 marked `network`, deselected)
+cd backend  && python -m pytest tests    # 2855 tests (+2 marked `network`, deselected)
 cd frontend && npm run test              # 2435 tests, vitest
 ```
 
@@ -153,6 +153,18 @@ input.
 **6. Keep the backend and the frontend honest about limits.** When the server
 truncates something, it returns the true total, and the interface says so. See
 the results header in `ResultsTable.tsx` for the pattern.
+
+**7. A feature is not done until a person can read about it.** In the same pull
+request, go through this list and change what is no longer true:
+`docs/user-guide.md` (each page and feature, with its contents list) and the
+same list in `README.md`; `docs/agents.md` (tools, requests, safety);
+`docs/settings-and-data.md` (settings, limits, files kept, who can reach it);
+`docs/development.md` (routes, dependencies, commands); `release/README.txt`;
+the About panel, the guided tour and the agent tutorial; and
+`docs/images/home.png` when Home looks different. `test_docs.py` fails when a
+link leads nowhere, a contents list is not whole, or a Settings tab, a page of
+View, a project menu item or an agent tool is told nowhere. It cannot see a
+sentence that became false: read the section you changed the feature of.
 
 ## Layout
 
