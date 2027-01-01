@@ -104,6 +104,17 @@ shared runner is a loaded machine.
 | `POST /api/projects/{pid}/vocabularies/inspect` | Read a bundled, library, file or web vocabulary for *Add a vocabulary…*; writes nothing |
 | `GET/POST /api/queries`             | List / save visual queries           |
 | `DELETE /api/queries/{id}`          | Delete a saved query                 |
+| `POST /api/projects/{pid}/review`   | Review my model                      |
+| `POST /api/projects/{pid}/reasoning` | Reason over the model                |
+| `GET/PUT /api/projects/{pid}/requirements` | What the model must answer      |
+| `GET/POST /api/projects/{pid}/versions` | Restore points and releases        |
+| `GET /api/projects/{pid}/proposals` | What agents and drafts propose; `/accept` and `/refuse` are the page's alone |
+| `POST /api/projects/{pid}/addresses` | Change every address of a project   |
+| `GET/POST /api/agents`              | The agents connected, and a new one's key |
+| `POST /mcp`                         | The agents' own door (MCP, Streamable HTTP), by key |
+
+This is the part most often needed; the running app lists every route at
+<http://localhost:8000/docs>.
 
 Every `POST`, `PUT` and `DELETE` must carry `X-Semantic-Studio: 1`, and every
 request must name a loopback `Host` (see *Other web pages in your browser*

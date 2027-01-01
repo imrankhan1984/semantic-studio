@@ -24,6 +24,12 @@ It connects to the internet only when you allow it, uses Windows' proxy and
 certificates on a company network, and Settings > Network has
 "Test connection" to check that it gets through.
 
+An AI agent such as Claude can review your projects and propose changes for
+you to accept. Settings > Agents shows how, in four steps.
+
+The user guide is at
+https://github.com/imrankhan1984/semantic-studio/blob/main/docs/user-guide.md
+
 
 If Windows warns you
 --------------------

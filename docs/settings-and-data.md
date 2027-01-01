@@ -21,6 +21,12 @@ subfolder of the same directory; removing an ontology also removes its
 saved queries. Projects live in a `projects` subfolder, one folder each,
 unless you chose another folder for one when you made it.
 
+Also in that folder: `settings.json` (your limits and namespace),
+`network-policy.json` (what you allowed to connect), `agent-access.json` (the agents you
+connected, their keys kept only as fingerprints, and what is open to them) and
+`recent-projects.json` (when you last opened each project). What an agent proposes
+is in the project's own folder, in `.proposals`.
+
 If you used the app under its old name, an existing `semantic-viewer`
 library folder is moved to `semantic-studio` automatically on first start,
 so nothing is lost. The old `SEMANTIC_VIEWER_DATA_DIR` variable is still
@@ -115,6 +121,10 @@ the proxy hears of them. The settings are kept in `network-policy.json` and
 the certificate as `network-ca.pem`, both in the data folder.
 
 ## Who can reach the app
+
+**AI agents.** An agent you connect in **Settings → Agents** reaches the app at
+`/mcp`, from this computer, with its own key. It sees only what you opened to
+agents. See [AI agents](agents.md#safety).
 
 **Network exposure.** Semantic Studio binds to localhost only. It is
 single-user and has no authentication; do not expose the port to a network

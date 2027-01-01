@@ -4,7 +4,46 @@
 
 What Semantic Studio does, page by page. To install it, see the README.
 
-## Features
+- [Home](#home)
+- [Loading ontologies](#loading-ontologies)
+  - [Ontologies to try](#ontologies-to-try)
+- [Exploring the graph](#exploring-the-graph)
+  - [Large ontologies](#large-ontologies)
+  - [Filtering the graph](#filtering-the-graph)
+- [Building queries visually](#building-queries-visually)
+- [Projects](#projects)
+  - [Starting and changing a model faster](#starting-and-changing-a-model-faster)
+- [Checking and releasing a model](#checking-and-releasing-a-model)
+- [Working with an AI agent](#working-with-an-ai-agent)
+- [Publishing documentation](#publishing-documentation)
+- [Not supported yet](#not-supported-yet)
+
+## Home
+
+- **Three groups, and each folds.** *Examples and references* come first,
+  then *Recent projects*, the last opened on top, then *Your files*, the
+  ontologies you loaded. What you fold stays folded.
+- **Open project folder…** opens a project kept anywhere on your computer.
+  *Studio projects*, among its places, holds the ones you made without choosing
+  a folder.
+- **Search the whole library** from the home screen: the box filters the cards
+  by name, and from the second letter lists matching terms inside every project
+  and ontology.
+- **New here?** *Start the tour* walks through the pages on an example in two
+  minutes. It is offered until you have work of your own, and is in **About**
+  (*Take the tour*) afterwards.
+- **Persistent library**: every loaded ontology is saved on your machine and
+  reappears in the dropdown the next time you start the app — see
+  [Where your work is kept](settings-and-data.md#where-your-ontologies-are-stored).
+- Multiple ontologies can be loaded side by side and switched via a dropdown, or queried together.
+- **Dark & light mode** with adapted graph palettes.
+- **About** (top right): what the application is, who made
+  it, a link to this repository for source and issues, the Apache 2.0 license and its
+  no-warranty notice, and the promise that ontologies you load stay on your
+  machine, with the one exception: an AI agent you connect may send what it reads
+  to its provider. It opens with nothing loaded and makes no network request.
+
+## Loading ontologies
 
 - **Load ontologies** three ways:
   1. **File upload** from your PC or laptop (drag & drop or file picker);
@@ -31,96 +70,6 @@ What Semantic Studio does, page by page. To install it, see the README.
   content sniffing.
 - **Scales to large vocabularies**: WebGL rendering via Sigma.js. Tested with
   a ~800k-triple SKOS thesaurus (≈40,000 concepts / 230,000 relations).
-- **Interactive graph**
-  - ForceAtlas2 layout — fluid, per-animation-frame physics for graphs up to
-    3,000 nodes, a background web worker beyond that.
-  - WebVOWL-style dragging: grab any node and its neighborhood elastically
-    follows; on release the graph settles.
-  - Hover highlights a node's neighborhood; edge lengths adapt to label
-    length so long names stay readable.
-- **A starting point in *Explore* mode**: with an ontology open and nothing
-  selected, the right-hand panel says what the ontology contains and offers up
-  to eight entities worth opening first — its most connected ones, spread across
-  kinds so classes, properties and individuals are all represented. Clicking one
-  opens it; closing it returns to the offer.
-- **Detail panel**: click any concept, class, property or individual to open a
-  right-hand panel with every statement about it (annotations, relations,
-  typed literals with language/datatype tags) and everything that references
-  it. IRIs are clickable for graph navigation, plus copy & open-in-browser.
-- **Search the whole library** from the home screen: the box filters the cards
-  by name, and from the second letter lists matching terms inside every project
-  and ontology.
-- **Search** (top right): find concepts and properties by label or IRI; picking
-  a result zooms the camera to the node.
-- **Links between the same two nodes are drawn apart**, so each can be seen
-  and named.
-- **Legend & filters**: color-coded node kinds (classes, object/datatype/
-  annotation properties, SKOS concepts, schemes, individuals…) and relation
-  types; click a kind to show/hide it. Below the kinds, a row per namespace
-  (`unit:`, `quantitykind:`…) hides that namespace, *Fewest connections* hides
-  the entities with fewer links than you choose, and the *rule* row hides the
-  lines a class's rules draw. See [Filtering the graph](#filtering-the-graph).
-- **Visual SPARQL query builder** (*Query* mode): build queries by clicking
-  the graph — no SPARQL typing required. See
-  [Building queries visually](#building-queries-visually).
-- **Start faster** (**View**, **Proposals**, in a project): propose a class and its
-  attributes from a CSV file or an Excel sheet, with the reason for each type;
-  propose a known pattern (part and whole, role, event, measurement, a link
-  with details); or add texts for your agent to draft from, each change with a
-  quote the studio checks. You decide on each, as on any proposal.
-- **Table** (**View**, **Table**): write the names and definitions of many terms in
-  one place, in each of the project's languages.
-- **Change addresses** (⋯ in the project's header): move a whole project from
-  `http://example.org/` to its real address. You see what changes first; links,
-  saved queries, locks and imported data follow, and Undo takes it back.
-- **Merge two terms** (*Merge … into*, at the end of a term's form): everything
-  that names one names the other, and the old name becomes another name.
-- **Say what the model must answer** (**View**, **Requirements**, in a project):
-  its purpose, what it covers and leaves out, who it is for, and its questions
-  in your own words. Choose the saved query that asks each one and what is
-  right: an answer, no answer, or today's answer, kept. The page and the review
-  say which questions fail and what changed, and the page lists the terms no
-  question uses.
-- **Versions** (**View**, **Versions**, in a project): what changed since the last
-  release, in sentences, with what may affect those who use the model. Keep a
-  restore point and go back to it, or release a numbered version: the number
-  and the notes are suggested, and the model states its version, its address and
-  the version before. Download any version, or the model as it is, as Turtle,
-  RDF/XML, JSON-LD or N-Triples (a library ontology too, in **View**), and copy
-  the model as a Mermaid diagram for a README or a wiki.
-- **Ready to be found and reused** (in **Versions**): what your ontology should say
-  before you publish it, such as its license, with the line to add.
-- **Review from a terminal or on GitHub**: see [Development](development.md).
-- **Review my model** (**Review**, beside *Save* in a project): one press answers
-  four questions, with what to fix first. *Is it consistent?* names a class that
-  can never have members and why (*every Van must have at least 2 wheels, and
-  every Car at most 1*), a thing in two classes that share nothing, and a value
-  of the wrong type. *Does it do what is required?* runs your saved queries: one
-  with no answer is a question the model cannot answer yet. *Is it well
-  designed?* is the design checks, and *Is its data valid?* your rules on the
-  Shapes tab. Every finding opens its term. It changes nothing, and says *no
-  contradiction found*, never *consistent*: no reasoner of this kind finds every
-  one.
-- **Design checks** (*View*, the *Checks* switch beside Original and
-  Formatted Turtle): 39 checks and 13 hints on good design practice on the document's own
-  terms — missing labels and definitions, names in the wrong case, a header
-  without a version, loops and deep hierarchies, concepts in no scheme,
-  numbers written as text, addresses off your organization's pattern — worst
-  first, each finding a sentence with *open* to the entity and each check
-  *Open as a query*, with the measures a review asks for and the level the
-  model reaches. They run on this computer, only when you choose *Checks*.
-  In a project, *set aside* accepts a finding with your reason, and it stops
-  coming back until you bring it back.
-- **Your organization's namespace** (**Settings → Naming**): set
-  `https://w3id.org/<your namespace>/`, and New project proposes addresses
-  by one pattern (`core/`, `domain/<domain>/` or `app/<application>/`, then
-  `<subject>-<type>`; data at `data/<data-domain>/<class>/<id>`), with its
-  shapes and examples at their own addresses. Nothing already written is
-  renamed; without a namespace projects start under `example.org` as before.
-- **About panel** (header, after *Query*): what the application is, who made
-  it, a link to this repository for source and issues, the Apache 2.0 license and its
-  no-warranty notice, and the promise that ontologies you load stay on your
-  machine. It opens with nothing loaded and makes no network request.
 - **Imports** (*View* and *Edit* pages): an ontology's `owl:imports` are
   listed, and nothing is fetched until you press *Resolve imports*. Each import
   is looked for locally first — the library, then twelve bundled vocabularies
@@ -130,38 +79,8 @@ What Semantic Studio does, page by page. To install it, see the README.
   browser and chosen as a file, or a whole folder of files. *Include imports*
   shows the ontology together with its imports in every view; imported entities
   are marked and read-only.
-- **Dark & light mode** with adapted graph palettes.
-- **PNG export** of the current graph view.
-- **Publish documentation** — from any ontology card's `⋮` menu on the home
-  screen, *Download documentation* produces a self-contained website as a zip:
-  prose and a term index, a live movable graph, and the source file. Drop it in
-  a repository, turn on GitHub Pages, and it is live — no dependencies, no build
-  step. See [Publishing documentation](#publishing-documentation).
-- Multiple ontologies can be loaded side by side and switched via a dropdown, or queried together.
-- **Persistent library**: every loaded ontology is saved on your machine and
-  reappears in the dropdown the next time you start the app — see
-  [Where your work is kept](settings-and-data.md#where-your-ontologies-are-stored).
-- **Projects — your own ontologies, editable.** Your projects come first on the
-  home screen; library ontologies are read-only. Start a
-  project as an **ontology** (classes, their attributes and the relationships
-  between them) or a **taxonomy** (concepts from broad to narrow), each from an
-  empty or a small template, or from any library ontology (*Start a project
-  from this* copies it, and its kind is judged from what it holds). The kind
-  decides which tools show first, never what you can change, and the card's
-  menu changes it without touching the model. In a
-  project, *View* becomes a **Turtle editor**: edit the text, *Apply*
-  (`Ctrl+Enter`) and every view updates. **Undo and Redo** (`Ctrl+Z`, `Ctrl+Y`),
-  **Save** (`Ctrl+S`) and *Save a copy* are in the header, changes are autosaved
-  to a draft, and a crash offers to recover them. Names can be kept in several
-  languages, with a switch for which one the views show. You do not need to
-  write Turtle: the **detail panel is an editing form** and the **Edit
-  outline has New class, New concept and a menu on every row**. The **Shapes**
-  tab says what good data looks like, as SHACL rules made from a form
-  (*every Person must have exactly one name*), and **Validate** checks the
-  model against them, one panel per rule set, in plain sentences. See
-  [Projects](#projects).
 
-## Try it
+### Ontologies to try
 
 Four ontologies come with the app and are on the home screen from the start:
 Space Exploration, The Lord of the Rings, FOAF and QUDT. Real-world files that
@@ -179,7 +98,84 @@ load well, pasted into *Load from a URL*:
   resolves `rdfs:subClassOf` when offering the next step.
 
 Ontologies hosted on **GitHub Enterprise** must be downloaded locally and
-loaded via file upload — see the note under *Features*.
+loaded via file upload — see the note above.
+
+## Exploring the graph
+
+- **Interactive graph**
+  - ForceAtlas2 layout — fluid, per-animation-frame physics for graphs up to
+    3,000 nodes, a background web worker beyond that.
+  - WebVOWL-style dragging: grab any node and its neighborhood elastically
+    follows; on release the graph settles.
+  - Hover highlights a node's neighborhood; edge lengths adapt to label
+    length so long names stay readable.
+- **A starting point in *Explore* mode**: with an ontology open and nothing
+  selected, the right-hand panel says what the ontology contains and offers up
+  to eight entities worth opening first — its most connected ones, spread across
+  kinds so classes, properties and individuals are all represented. Clicking one
+  opens it; closing it returns to the offer.
+- **Detail panel**: click any concept, class, property or individual to open a
+  right-hand panel with every statement about it (annotations, relations,
+  typed literals with language/datatype tags) and everything that references
+  it. IRIs are clickable for graph navigation, plus copy & open-in-browser.
+- **Search** (top right): find concepts and properties by label or IRI; picking
+  a result zooms the camera to the node.
+- **Links between the same two nodes are drawn apart**, so each can be seen
+  and named.
+- **Legend & filters**: color-coded node kinds (classes, object/datatype/
+  annotation properties, SKOS concepts, schemes, individuals…) and relation
+  types; click a kind to show/hide it. Below the kinds, a row per namespace
+  (`unit:`, `quantitykind:`…) hides that namespace, *Fewest connections* hides
+  the entities with fewer links than you choose, and the *rule* row hides the
+  lines a class's rules draw. See [Filtering the graph](#filtering-the-graph).
+- **PNG export** of the current graph view.
+
+### Large ontologies
+
+A big ontology is loaded in full but **drawn in part**. The graph shows the
+2,000 most connected entities by default, because drawing tens of thousands at
+once makes the browser tab unresponsive rather than informative.
+
+When that happens the app says so above the graph — *Showing the 2,000 most
+connected of 18,717 entities* — and the status bar carries both numbers as well.
+The notice cannot be dismissed, because dismissing it used to take the two
+controls below with it. Nothing is hidden silently.
+
+- **Show more** draws twice as many, up to a ceiling of 20,000. **Show less**
+  halves it again, down to the default. Each is disabled at its own end of the
+  range and says why when you hover it, so you can always tell which direction
+  is still available. Once the whole ontology is drawn the notice stays put and
+  reads *Showing all 18,717 entities* — it is not a message that only appears
+  when something is missing.
+- **Search still covers the whole ontology.** A result that is not on the canvas
+  is marked *not drawn* — and picking it draws it, together with everything it
+  connects to.
+- **Query results do the same.** A query can return any entity in the ontology,
+  so a result row regularly names one the budget left out; clicking it draws
+  that entity and the camera arrives on it, exactly as a search hit does.
+- **Show its connections**, on any entity's detail panel, grows the graph
+  outward from that entity. The view only ever gets bigger; to go back to the
+  budgeted graph, reopen the ontology.
+- Each expansion says what it added and how much of the ontology is now drawn,
+  and the status bar keeps the running total.
+- The legend counts the **whole** ontology, not just what is drawn, so its
+  numbers will be larger than what you can see. That is deliberate: it describes
+  the file, not the canvas.
+
+### Filtering the graph
+
+The legend's *Namespaces* rows and *Fewest connections* are applied by the
+server **before** the budget. Hide QUDT's 2,932 `unit:` entities and the 2,000
+drawn are the most connected of the 2,912 that remain, so the quantity kinds the
+budget used to leave out are now drawn. *Show more* and *Show less* step through
+what passed the filters. While any filter is on, the notice says how many
+entities the filters hide and offers **Clear filters**. Expanding an entity,
+picking a search result and drawing a query's results always draw what you
+asked for, whatever is hidden. The filters last while the ontology is open and
+reset when you open another one.
+
+Raise *Items drawn when a graph opens* in [Settings → Limits](settings-and-data.md#size-and-time-limits) (or
+`SEMANTIC_STUDIO_GRAPH_NODE_BUDGET`) if your machine copes with more.
 
 ## Building queries visually
 
@@ -215,15 +211,15 @@ live preview that updates on every edit.
    (`?mission (:uses)/(:operatedBy) ?spaceAgency`), `Distinct` to drop
    duplicate rows, and set `LIMIT`. `Auto` regenerates the preview on every
    edit; turn it off to freeze the query and refresh manually.
-6. **Execute** to run the query against the loaded ontology. Results appear in
-   a sortable table, fifteen rows to a page; IRI cells are clickable and centre
-   that node in the graph — drawing it first if the node budget left it out, so
-   a result is never a dead end. Beside each one, a small **◧** control opens
-   *View* mode at that entity's first line in the file. Sorting applies to the
-   whole result set rather than the page you happen to be on, so page one shows
-   the true top rows. The query text stays pinned above the results while you
-   scroll them, and **Clear results** empties the table without touching the
-   query — unlike *Clear path*, which resets the query itself.
+6. **Execute** to run the query. The answers open in the **Results** tab, beside
+   **Build** and **Saved**, with their number on the tab. They are a sortable
+   table, fifteen rows to a page; a linked cell centres that node in the graph,
+   drawing it first if the graph had left it out. Beside each one, a small **◧**
+   opens *View* at that entity's first line in the file. Sorting applies to the
+   whole result, not only the page you are on. The query stays above the tabs,
+   and **Clear results** empties the table without touching it, unlike *Clear
+   path*, which resets the query. With `Auto` on, **Build** says how many
+   answers there are and **See them** opens them.
 7. **Save** the query to reuse later. Saved queries are stored with the
    ontologies (see below) and keep the *visual* state, so reopening one
    restores the path, pins, modifiers and filters — not just the query text.
@@ -263,6 +259,16 @@ A project is a folder of your own work, stored beside the library
 Projects are listed on the home screen from their manifests alone, so a hundred
 of them open as fast as none.
 
+- **Start from nothing, a small example or an ontology you have.** *New project*
+  asks for an **ontology** (classes, their attributes and the relationships
+  between them) or a **taxonomy** (concepts from broad to narrow), empty or from
+  a small template. *Start a project from this*, in a library card's menu, copies
+  that ontology, since library ontologies are read-only. The kind decides which
+  tools show first, never what you can change.
+- **Draw, fill in forms or write Turtle.** All three change the same model, on
+  **Edit** or, as text, on **View**: edit the Turtle and *Apply* it
+  (`Ctrl+Enter`). **Undo and Redo** (`Ctrl+Z`, `Ctrl+Y`) and **Save** (`Ctrl+S`)
+  are in the header.
 - **Saving writes a Turtle file you can open anywhere.** While every change
   since the last save came from the Turtle editor, the file gets exactly the
   text you applied, comments and layout included. After an undo, a redo or any
@@ -273,8 +279,11 @@ of them open as fast as none.
   written to `.draft/` in the project folder; opening the project later offers
   to recover it. The undo history itself is not recovered.
 - **Deleting a project moves its folder to `projects/.trash/`.** Nothing is
-  destroyed; empty the trash by hand when you are sure. *Export as zip* packs a
+  destroyed; empty the trash by hand when you are sure. A project in
+  a folder you chose is only removed from Home, and its files stay. *Export as zip* packs a
   project to share it.
+- **Say what the project is about.** *Description…*, in the header's ⋯ menu, changes
+  the sentence your model carries about itself.
 - **Names in several languages.** A project has a primary language (English,
   `en`, by default), in which every name is required, and any number of
   additional ones. The *Language* menu chooses which the graph, tree, detail
@@ -360,53 +369,121 @@ of them open as fast as none.
   Alice and Acme, and three shapes, so a first Validate already shows red
   and green: Alice is not yet a member of Acme.
 - Queries saved while a project is open are kept in its `queries/` folder.
+- **More than one file.** The *Files* panel on **Edit** adds files and folders
+  to a project, each file an ontology, a vocabulary or shapes. Each opens in its
+  own tab. Renaming a term changes it in every file, as one step of Undo.
+- **Use another of your projects.** *Add a vocabulary…*, *From another project*,
+  keeps a copy of it as it was saved. When that project changes, you see what
+  changed before you take the update.
+- **Import data from CSV or Excel.** In the outline, the menu of *Examples* has
+  *Import data from CSV or Excel…*: up to 2,000 rows become read-only examples of
+  a class, to try the model on real data. The file it came from is never changed.
+- **See what follows.** **Reason**, on the *Reasoning* tab of **Edit**, works out
+  what your model says without anyone having written it, and any contradiction.
+  **Why?** explains each conclusion in sentences. Nothing is added to your file.
 
-## Large ontologies
+### Starting and changing a model faster
 
-A big ontology is loaded in full but **drawn in part**. The graph shows the
-2,000 most connected entities by default, because drawing tens of thousands at
-once makes the browser tab unresponsive rather than informative.
+- **Start faster** (**View**, **Proposals**, in a project): propose a class and its
+  attributes from a CSV file or an Excel sheet, with the reason for each type;
+  propose a known pattern (part and whole, role, event, measurement, a link
+  with details); or add texts for your agent to draft from, each change with a
+  quote the studio checks. You decide on each, as on any proposal.
+- **Table** (**View**, **Table**): write the names and definitions of many terms in
+  one place, in each of the project's languages.
+- **Change addresses** (⋯ in the project's header): move a whole project from
+  `http://example.org/` to its real address. You see what changes first; links,
+  saved queries, locks and imported data follow, and Undo takes it back.
+- **Merge two terms** (*Merge … into*, at the end of a term's form): everything
+  that names one names the other, and the old name becomes another name.
+- **Your organization's namespace** (**Settings → Naming**): set
+  `https://w3id.org/<your namespace>/`, and New project proposes addresses
+  by one pattern (`core/`, `domain/<domain>/` or `app/<application>/`, then
+  `<subject>-<type>`; data at `data/<data-domain>/<class>/<id>`), with its
+  shapes and examples at their own addresses. Nothing already written is
+  renamed; without a namespace projects start under `example.org` as before.
 
-When that happens the app says so above the graph — *Showing the 2,000 most
-connected of 18,717 entities* — and the status bar carries both numbers as well.
-The notice cannot be dismissed, because dismissing it used to take the two
-controls below with it. Nothing is hidden silently.
+## Checking and releasing a model
 
-- **Show more** draws twice as many, up to a ceiling of 20,000. **Show less**
-  halves it again, down to the default. Each is disabled at its own end of the
-  range and says why when you hover it, so you can always tell which direction
-  is still available. Once the whole ontology is drawn the notice stays put and
-  reads *Showing all 18,717 entities* — it is not a message that only appears
-  when something is missing.
-- **Search still covers the whole ontology.** A result that is not on the canvas
-  is marked *not drawn* — and picking it draws it, together with everything it
-  connects to.
-- **Query results do the same.** A query can return any entity in the ontology,
-  so a result row regularly names one the budget left out; clicking it draws
-  that entity and the camera arrives on it, exactly as a search hit does.
-- **Show its connections**, on any entity's detail panel, grows the graph
-  outward from that entity. The view only ever gets bigger; to go back to the
-  budgeted graph, reopen the ontology.
-- Each expansion says what it added and how much of the ontology is now drawn,
-  and the status bar keeps the running total.
-- The legend counts the **whole** ontology, not just what is drawn, so its
-  numbers will be larger than what you can see. That is deliberate: it describes
-  the file, not the canvas.
+- **Review my model** (**Review**, beside *Save* in a project): one press answers
+  four questions, with what to fix first. *Is it consistent?* names a class that
+  can never have members and why (*every Van must have at least 2 wheels, and
+  every Car at most 1*), a thing in two classes that share nothing, and a value
+  of the wrong type. *Does it do what is required?* runs your saved queries: one
+  with no answer is a question the model cannot answer yet. *Is it well
+  designed?* is the design checks, and *Is its data valid?* your rules on the
+  Shapes tab. Every finding opens its term. It changes nothing, and says *no
+  contradiction found*, never *consistent*: no reasoner of this kind finds every
+  one.
+- **Design checks** (*View*, the *Checks* switch beside Original and
+  Formatted Turtle): 39 checks and 13 hints on good design practice on the document's own
+  terms — missing labels and definitions, names in the wrong case, a header
+  without a version, loops and deep hierarchies, concepts in no scheme,
+  numbers written as text, addresses off your organization's pattern — worst
+  first, each finding a sentence with *open* to the entity and each check
+  *Open as a query*, with the measures a review asks for and the level the
+  model reaches. They run on this computer, only when you choose *Checks*.
+  In a project, *set aside* accepts a finding with your reason, and it stops
+  coming back until you bring it back.
+- **Say what the model must answer** (**View**, **Requirements**, in a project):
+  its purpose, what it covers and leaves out, who it is for, and its questions
+  in your own words. Choose the saved query that asks each one and what is
+  right: an answer, no answer, or today's answer, kept. The page and the review
+  say which questions fail and what changed, and the page lists the terms no
+  question uses.
+- **Versions** (**View**, **Versions**, in a project): what changed since the last
+  release, in sentences, with what may affect those who use the model. Keep a
+  restore point and go back to it, or release a numbered version: the number
+  and the notes are suggested, and the model states its version, its address and
+  the version before. Download any version, or the model as it is, as Turtle,
+  RDF/XML, JSON-LD or N-Triples (a library ontology too, in **View**), and copy
+  the model as a Mermaid diagram for a README or a wiki.
+- **Ready to be found and reused** (in **Versions**): what your ontology should say
+  before you publish it, such as its license, with the line to add.
+- **Review from a terminal or on GitHub**: see [Development](development.md).
 
-### Filtering the graph
+## Working with an AI agent
 
-The legend's *Namespaces* rows and *Fewest connections* are applied by the
-server **before** the budget. Hide QUDT's 2,932 `unit:` entities and the 2,000
-drawn are the most connected of the 2,912 that remain, so the quantity kinds the
-budget used to leave out are now drawn. *Show more* and *Show less* step through
-what passed the filters. While any filter is on, the notice says how many
-entities the filters hide and offers **Clear filters**. Expanding an entity,
-picking a search result and drawing a query's results always draw what you
-asked for, whatever is hidden. The filters last while the ontology is open and
-reset when you open another one.
+An AI agent, such as Claude, can work on your ontologies with you. It connects
+through MCP (Model Context Protocol), the common way agents use other
+applications. Everything is closed to agents until you open it, and nothing an
+agent proposes is made until you accept it.
 
-Raise *Items drawn when a graph opens* in [Settings → Limits](settings-and-data.md#size-and-time-limits) (or
-`SEMANTIC_STUDIO_GRAPH_NODE_BUDGET`) if your machine copes with more.
+> **What an agent reads usually goes to the company that runs it.** Semantic
+> Studio sends nothing itself, but open to agents only what may leave your
+> computer.
+
+1. **Connect it.** In **Settings → Agents**, type a name and press **Connect**,
+   then paste what is shown into your agent. There is a text for Claude Code, one
+   for Claude Desktop, and one for any other agent. It holds a key that is shown
+   only once.
+2. **Open something to it.** Under **What agents may do**, choose for each
+   project *Nothing*, *Read and review*, or *Read, and propose changes*. *Every
+   ontology in my library* opens your loaded files and the examples for reading.
+3. **Ask it.** Keep the project open and ask in your agent, for example *Review
+   my Semantic Studio project Shop and tell me what to fix first.*
+4. **Decide.** When it proposes changes, **1 proposal waiting** appears beside
+   **Review**. Each change is a sentence with the agent's reason, and you see what
+   it would break or fix. Untick what you do not want, then **Accept**, or
+   **Refuse** them all. **Undo** takes accepted changes back, and your file changes
+   only when you save.
+
+The same four steps are shown in **Settings → Agents**, and tick themselves as
+you go. More an agent can do with you:
+
+- **Draft from your texts.** Add them in **View**, **Proposals**. Each change it
+  drafts comes with a quote, which Semantic Studio checks against the text.
+- **Work from your questions.** It reads what the model must answer (**View**,
+  **Requirements**) and proposes what is missing.
+- **Leave some terms alone.** *Lock against agents*, at the end of a term's form,
+  stops any proposal that changes that term.
+- **Use the model elsewhere.** *Agent pack* (**View**, **Versions**) is a zip for an
+  agent that does not run Semantic Studio.
+
+**What they did**, in **Settings → Agents**, lists their latest requests, and
+**Remove** ends one agent's access at once. [AI agents](agents.md) has a
+five-minute tutorial, more requests to try, the full list of tools and what
+keeps you safe.
 
 ## Publishing documentation
 
